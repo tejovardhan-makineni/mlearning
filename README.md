@@ -1,0 +1,102 @@
+# A-to-Z Machine Learning, LLM, and Agentic AI Curriculum
+
+This project is a hands-on notebook curriculum for learning machine learning from foundations through modern LLM and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
+
+## Setup
+
+```bash
+cd /Users/tejo/projects/mlearning
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+jupyter lab
+```
+
+If you prefer to use the already-installed user Python packages on this machine, you can also run:
+
+```bash
+cd /Users/tejo/projects/mlearning
+python3 -m jupyter lab
+```
+
+## Learning Path
+
+### Foundations
+
+1. `01_python_numpy_visuals.ipynb` - Python, NumPy, arrays, shapes, and visual thinking
+2. `02_math_vectors_matrices_probability.ipynb` - vectors, matrices, derivatives, and probability
+3. `03_dataframes_eda_cleaning.ipynb` - pandas, EDA, missing values, outliers, and plots
+
+### Classical Machine Learning
+
+4. `04_linear_regression_from_scratch.ipynb` - linear regression, loss, gradient descent, scikit-learn
+5. `05_gradient_descent_optimization.ipynb` - learning rates, momentum, and loss surfaces
+6. `06_polynomial_regression_regularization.ipynb` - overfitting, polynomial features, Ridge
+7. `07_logistic_regression_metrics.ipynb` - classification, thresholds, precision, recall, ROC
+8. `08_knn_naive_bayes_svm.ipynb` - KNN, Naive Bayes, SVM decision boundaries
+9. `09_decision_trees_random_forests.ipynb` - trees, forests, feature importance
+10. `10_gradient_boosting.ipynb` - boosting, staged improvement, tabular learning
+11. `11_model_selection_cross_validation_pipelines.ipynb` - CV, grid search, pipelines
+12. `12_feature_engineering_missing_categorical_imbalance.ipynb` - preprocessing, categoricals, imbalance
+13. `13_clustering_kmeans_hierarchical_dbscan.ipynb` - clustering methods
+14. `14_dimensionality_reduction_pca_tsne.ipynb` - PCA and t-SNE visualization
+15. `15_anomaly_detection.ipynb` - Isolation Forest and One-Class SVM
+16. `16_recommender_systems_matrix_factorization.ipynb` - collaborative filtering and NMF
+17. `17_time_series_forecasting.ipynb` - lag features, chronological splits, forecasting
+
+### Deep Learning
+
+18. `18_pytorch_neural_networks.ipynb` - tensors, autograd, MLPs
+19. `19_deep_learning_training_tricks.ipynb` - dropout, normalization, validation curves
+20. `20_convolutional_neural_networks.ipynb` - CNN filters and digit classification
+21. `21_sequence_models_embeddings_rnn_lstm.ipynb` - token IDs, embeddings, LSTMs
+22. `22_autoencoders_representation_learning.ipynb` - bottlenecks, reconstruction, representations
+23. `23_generative_ai_vae_gan_diffusion_intuition.ipynb` - VAE/GAN/diffusion intuition
+
+### Transformers and LLMs
+
+24. `24_transformers_self_attention.ipynb` - queries, keys, values, attention masks
+25. `25_tiny_transformer_language_model.ipynb` - next-token prediction with a tiny transformer
+26. `26_llm_foundations_tokenization_scaling.ipynb` - tokenization, sampling, scaling
+27. `27_prompt_engineering_structured_outputs.ipynb` - prompts, few-shot examples, JSON outputs
+28. `28_embeddings_vector_search_rag.ipynb` - embeddings, vector search, RAG, retrieval eval
+29. `29_llm_evaluation_safety_alignment.ipynb` - evals, prompt injection, safety rubrics
+30. `30_finetuning_peft_rlhf_dpo_concepts.ipynb` - fine-tuning, adapters, RLHF, DPO concepts
+
+### Agentic AI and Advanced Systems
+
+31. `31_tool_calling_function_calling.ipynb` - tools, schemas, validation, observations
+32. `32_agentic_workflows_react_memory_guardrails.ipynb` - ReAct, memory, planning, guardrails
+33. `33_multi_agent_systems_agentic_swarms.ipynb` - role-based multi-agent orchestration
+34. `34_openclaw_style_self_hosted_agents.ipynb` - OpenClaw-style architecture and safety
+35. `35_kimi_k2_k26_frontier_agentic_models.ipynb` - Kimi K2/K2.6, MoE, long context, agentic coding
+36. `36_mcp_skills_plugins_workflows.ipynb` - MCP-style tool protocols, skills, plugins, connectors
+37. `37_mlops_deployment_monitoring_governance.ipynb` - deployment, monitoring, drift, model cards
+38. `38_capstone_projects_review_roadmap.ipynb` - project roadmap and review checklist
+
+## How To Study
+
+- Run notebooks in order the first time.
+- Re-run each notebook after changing at least one parameter.
+- Do every exercise in a scratch cell.
+- Keep a notes file with the "Check your understanding" answers.
+- Read the inline code comments as part of the lesson; they explain what key lines do and why they are there.
+- For the advanced notebooks, re-check current model/framework docs before using anything in a real project.
+
+## Notes
+
+- The notebooks use local toy datasets and lightweight simulations wherever possible.
+- Code cells are intentionally comment-rich so beginners can follow the purpose of each important line.
+- API-based and heavyweight model deployment examples are intentionally not required.
+- OpenClaw and Kimi K2/K2.6 sections are date-stamped snapshots checked on 2026-04-26.
+- The project is learning-first, not production infrastructure.
+
+## Regenerate Notebooks
+
+The notebooks are generated from `scripts/generate_notebooks.py`.
+
+```bash
+cd /Users/tejo/projects/mlearning
+python3 scripts/generate_notebooks.py
+```
