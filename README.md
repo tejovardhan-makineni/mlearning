@@ -1,6 +1,6 @@
 # A-to-Z Machine Learning, LLM, and Agentic AI Curriculum
 
-This project is a hands-on notebook curriculum for learning machine learning from foundations through modern LLM and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
+This project is a hands-on notebook curriculum for learning machine learning from foundations through modern LLM, generative media, and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
 
 ## Setup
 
@@ -75,6 +75,20 @@ python3 -m jupyter lab
 37. `37_mlops_deployment_monitoring_governance.ipynb` - deployment, monitoring, drift, model cards
 38. `38_capstone_projects_review_roadmap.ipynb` - project roadmap and review checklist
 
+### Current GenAI Zero-to-Hero Deep Dive
+
+39. `39_current_llm_landscape_open_closed_models.ipynb` - DeepSeek, OpenAI gpt-oss, Kimi, Gemini/Gemma, Hermes, open vs closed models
+40. `40_tiny_llm_pretraining_from_scratch.ipynb` - train a very small local transformer with next-token prediction
+41. `41_instruction_tuning_lora_and_model_improvement.ipynb` - instruction data, fine-tuning choices, LoRA/PEFT
+42. `42_safeguards_guardrails_red_teaming.ipynb` - safeguards, prompt injection, tool permissions, red-team sets
+43. `43_agents_tools_schemas_mcp_deep_dive.ipynb` - tool schemas, traces, memory, MCP-style protocols
+44. `44_openclaw_hermes_agent_deep_dive.ipynb` - OpenClaw, Hermes models, Hermes Agent, self-hosted agent risks
+45. `45_local_deployment_quantization_serving.ipynb` - local inference, quantization, KV cache, serving stacks
+46. `46_image_generation_diffusion_lora_control.ipynb` - diffusion, latent spaces, LoRA, image-control concepts
+47. `47_video_generation_motion_world_models.ipynb` - video frames, motion, temporal consistency, world models
+48. `48_multimodal_models_vision_audio_computer_use.ipynb` - vision, audio, documents, and computer-use agents
+49. `49_zero_to_hero_genai_capstone.ipynb` - complete build roadmap and final review checklist
+
 ## How To Study
 
 - Run notebooks in order the first time.
@@ -89,7 +103,7 @@ python3 -m jupyter lab
 - The notebooks use local toy datasets and lightweight simulations wherever possible.
 - Code cells are intentionally comment-rich so beginners can follow the purpose of each important line.
 - API-based and heavyweight model deployment examples are intentionally not required.
-- OpenClaw and Kimi K2/K2.6 sections are date-stamped snapshots checked on 2026-04-26.
+- Advanced model landscape sections are date-stamped snapshots checked on 2026-05-07. Re-check current model cards before serious use.
 - The project is learning-first, not production infrastructure.
 
 ## Regenerate Notebooks
@@ -100,3 +114,5 @@ The notebooks are generated from `scripts/generate_notebooks.py`.
 cd /Users/tejo/projects/mlearning
 python3 scripts/generate_notebooks.py
 ```
+
+The generator preserves existing `01_` and `02_` notebooks when regenerating so early learning progress is not overwritten.
