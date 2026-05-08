@@ -9,10 +9,345 @@ import nbformat as nbf
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK_DIR = PROJECT_ROOT / "notebooks"
+MATH_VISUAL_MARKER = "<!-- math-visual-guide -->"
+MATH_VISUAL_CODE_MARKER = "math-visual-summary-cell"
+
+
+MATH_VISUAL_GUIDES: dict[int, dict[str, object]] = {
+    1: {
+        "core": "Arrays are vectors or tables. Most ML code is bookkeeping around shapes, indexing, and vectorized arithmetic.",
+        "why": "If you can see how a list of numbers becomes a point, curve, histogram, or table, later model code feels much less abstract.",
+        "visual": ["raw values", "array shape", "vectorized math", "plot"],
+    },
+    2: {
+        "core": "Vectors store direction and magnitude, matrices transform vectors, derivatives give local slope, and probability describes uncertainty.",
+        "why": "These ideas are the shared math vocabulary behind regression, neural networks, attention, diffusion, and evaluation.",
+        "visual": ["vector", "matrix", "slope", "distribution"],
+    },
+    3: {
+        "core": "EDA is descriptive statistics plus visual checks: mean, median, spread, missingness, and category rates.",
+        "why": "Models can only learn from the patterns and errors present in the data you feed them.",
+        "visual": ["raw table", "missing values", "outliers", "clean features"],
+    },
+    4: {
+        "core": "Linear regression learns y_hat = w*x + b by minimizing mean squared error: mean((y - y_hat)^2).",
+        "why": "This is the simplest full ML loop: prediction, loss, gradient, parameter update, evaluation.",
+        "visual": ["points", "line", "errors", "lower loss"],
+    },
+    5: {
+        "core": "Gradient descent updates a parameter with parameter = parameter - learning_rate * gradient.",
+        "why": "Training is optimization. The model architecture says what can be learned; the optimizer says how weights move.",
+        "visual": ["loss curve", "gradient", "step size", "minimum"],
+    },
+    6: {
+        "core": "Polynomial features bend a linear model, while regularization adds a complexity penalty such as alpha * sum(weights^2).",
+        "why": "The goal is not the lowest training error; the goal is a pattern that survives new data.",
+        "visual": ["simple fit", "wiggly fit", "penalty", "generalization"],
+    },
+    7: {
+        "core": "Logistic regression maps a linear score through a sigmoid to produce a probability between 0 and 1.",
+        "why": "Classification is about decisions under uncertainty, so thresholds and error types matter.",
+        "visual": ["score", "sigmoid", "threshold", "confusion matrix"],
+    },
+    8: {
+        "core": "KNN uses distance, Naive Bayes uses conditional probabilities, and SVMs maximize a separating margin.",
+        "why": "Different assumptions create different decision boundaries, even on the same data.",
+        "visual": ["neighbors", "probability", "margin", "boundary"],
+    },
+    9: {
+        "core": "Decision trees split feature space with if/then rules; forests average many trees to reduce variance.",
+        "why": "Trees are interpretable but unstable; ensembles trade some simplicity for better generalization.",
+        "visual": ["split", "leaf", "many trees", "vote"],
+    },
+    10: {
+        "core": "Boosting fits models sequentially so each new tree focuses on residual errors from earlier trees.",
+        "why": "Small weak learners can become a strong model when their mistakes are corrected stage by stage.",
+        "visual": ["baseline", "residuals", "next tree", "ensemble"],
+    },
+    11: {
+        "core": "Cross-validation estimates performance by training and validating across several folds.",
+        "why": "One lucky split can fool you; repeated validation gives a steadier view of model quality.",
+        "visual": ["fold 1", "fold 2", "fold 3", "mean score"],
+    },
+    12: {
+        "core": "Feature engineering maps raw columns into numeric signals: imputation, scaling, encoding, and class weights.",
+        "why": "Most practical ML quality comes from representing the problem clearly and avoiding leakage.",
+        "visual": ["raw columns", "impute", "encode/scale", "model-ready matrix"],
+    },
+    13: {
+        "core": "Clustering groups points by geometry: centroids, hierarchy, or density neighborhoods.",
+        "why": "Without labels, you inspect structure rather than optimize a known answer.",
+        "visual": ["points", "distance", "clusters", "noise"],
+    },
+    14: {
+        "core": "PCA finds directions of maximum variance; t-SNE preserves local neighborhoods for visualization.",
+        "why": "High-dimensional data needs projection before humans can visually inspect it.",
+        "visual": ["many features", "projection", "2D map", "neighborhoods"],
+    },
+    15: {
+        "core": "Anomaly detection scores how unusual a point is compared with normal data.",
+        "why": "Rare events often lack labels, so the threshold is both a modeling and product decision.",
+        "visual": ["normal cloud", "score", "threshold", "flag"],
+    },
+    16: {
+        "core": "Matrix factorization approximates ratings as user_vectors @ item_vectors.",
+        "why": "Latent factors reveal hidden tastes and item properties from sparse interactions.",
+        "visual": ["user-item matrix", "missing cells", "latent factors", "recommend"],
+    },
+    17: {
+        "core": "Time series forecasting turns history into lag features while preserving chronological order.",
+        "why": "Future data must never leak into training, so random splits are dangerous.",
+        "visual": ["timeline", "lags", "train past", "forecast future"],
+    },
+    18: {
+        "core": "A neural network composes linear layers and nonlinear activations, then uses gradients to update weights.",
+        "why": "Deep learning is function fitting with many parameters and automatic differentiation.",
+        "visual": ["input", "hidden layers", "loss", "gradient update"],
+    },
+    19: {
+        "core": "Normalization stabilizes activation scales; dropout randomly removes signals during training.",
+        "why": "Training tricks improve optimization and reduce overfitting.",
+        "visual": ["activations", "normalize", "drop units", "validation curve"],
+    },
+    20: {
+        "core": "Convolutions slide local filters over images to detect patterns while sharing weights.",
+        "why": "Images have local structure, so CNNs need fewer parameters than fully connected pixel models.",
+        "visual": ["image", "filter", "feature map", "classifier"],
+    },
+    21: {
+        "core": "Embeddings map token IDs to vectors; RNNs/LSTMs pass state through sequence positions.",
+        "why": "Sequence models need order-aware memory before making a prediction.",
+        "visual": ["tokens", "embeddings", "state", "prediction"],
+    },
+    22: {
+        "core": "An autoencoder compresses x into z and reconstructs x_hat, minimizing reconstruction error.",
+        "why": "The bottleneck forces the model to learn useful structure rather than copying every input bit.",
+        "visual": ["input", "encoder", "bottleneck", "decoder"],
+    },
+    23: {
+        "core": "Generative models learn a data distribution so they can sample new examples.",
+        "why": "VAE, GAN, and diffusion systems differ mainly in how they learn and sample that distribution.",
+        "visual": ["latent/noise", "generator", "sample", "quality check"],
+    },
+    24: {
+        "core": "Attention computes softmax(QK^T / sqrt(d))V so tokens can mix information from other tokens.",
+        "why": "This is the central operation behind transformer-based LLMs.",
+        "visual": ["queries", "keys", "weights", "values"],
+    },
+    25: {
+        "core": "A language model predicts the next token at every position while a causal mask hides the future.",
+        "why": "This self-supervised objective scales from tiny character models to frontier LLMs.",
+        "visual": ["context", "mask", "next-token logits", "sample"],
+    },
+    26: {
+        "core": "LLM inference turns logits into token probabilities; temperature reshapes the probability distribution.",
+        "why": "Generation behavior depends on tokenization, sampling, context, and model scale.",
+        "visual": ["text", "tokens", "logits", "sampled output"],
+    },
+    27: {
+        "core": "Prompting is constraint design: role + task + context + examples + output schema.",
+        "why": "Clear structure reduces ambiguity and makes outputs easier to evaluate or parse.",
+        "visual": ["role", "task", "examples", "structured output"],
+    },
+    28: {
+        "core": "RAG embeds documents and queries, retrieves nearest context, then generates grounded answers.",
+        "why": "Retrieval adds updateable knowledge without changing model weights.",
+        "visual": ["documents", "vectors", "nearest chunks", "answer with citations"],
+    },
+    29: {
+        "core": "LLM evaluation compares outputs against rubrics, references, policies, and adversarial examples.",
+        "why": "Demos are not enough; safety and quality need repeatable tests.",
+        "visual": ["test prompt", "model answer", "rubric", "pass/fail"],
+    },
+    30: {
+        "core": "Fine-tuning updates behavior with examples; preference tuning optimizes chosen answers over rejected ones.",
+        "why": "Post-training is how base models become assistants, tool users, and safer systems.",
+        "visual": ["examples", "adapter/full update", "preference pairs", "eval"],
+    },
+    31: {
+        "core": "Tool calling is structured prediction: choose tool name plus JSON arguments, then observe the result.",
+        "why": "Tools turn text models into systems that can calculate, search, write, and act.",
+        "visual": ["user goal", "tool schema", "tool call", "observation"],
+    },
+    32: {
+        "core": "Agent workflows maintain state across plan, action, observation, memory, and review steps.",
+        "why": "The workflow controls behavior more reliably than one long prompt.",
+        "visual": ["plan", "act", "observe", "review"],
+    },
+    33: {
+        "core": "Multi-agent systems decompose work into specialized roles and coordinate their outputs.",
+        "why": "Parallel agents can improve coverage, but orchestration prevents duplication and drift.",
+        "visual": ["planner", "researcher", "builder", "critic"],
+    },
+    34: {
+        "core": "OpenClaw-style systems layer model, memory, tools, skills, channels, and policy.",
+        "why": "Agent platforms are security and workflow systems, not just chat windows.",
+        "visual": ["channel", "model", "memory/tools", "policy"],
+    },
+    35: {
+        "core": "MoE models route each token to a small subset of experts instead of activating every parameter.",
+        "why": "This lets systems scale total parameters while controlling active compute.",
+        "visual": ["token", "router", "experts", "combined output"],
+    },
+    36: {
+        "core": "MCP-style workflows standardize how tools, resources, and context are exposed to models.",
+        "why": "Interoperability makes agents powerful, while policy keeps integrations bounded.",
+        "visual": ["client", "server", "tools/resources", "policy"],
+    },
+    37: {
+        "core": "MLOps tracks data, code, model, metrics, drift, deployment, and rollback.",
+        "why": "A useful model must keep working after the notebook closes.",
+        "visual": ["train", "deploy", "monitor", "rollback"],
+    },
+    38: {
+        "core": "A capstone connects data, model, evaluation, safety, deployment, and maintenance.",
+        "why": "Real skill comes from building complete systems and reviewing their failure modes.",
+        "visual": ["project", "baseline", "eval", "review"],
+    },
+    39: {
+        "core": "Model landscape analysis separates architecture, openness, license, serving, and post-training.",
+        "why": "You choose different models for local learning, production APIs, research, and agentic workflows.",
+        "visual": ["model family", "license", "capabilities", "fit for task"],
+    },
+    40: {
+        "core": "Tiny LLM pretraining minimizes cross-entropy between predicted next-token logits and true next tokens.",
+        "why": "The small loop is the same learning shape as large-scale language-model pretraining.",
+        "visual": ["corpus", "tokens", "loss", "generated text"],
+    },
+    41: {
+        "core": "LoRA learns low-rank adapter matrices so only a small number of parameters change.",
+        "why": "Adapters make model tweaking cheaper and easier to evaluate than full fine-tuning.",
+        "visual": ["frozen base", "adapter", "task data", "improved behavior"],
+    },
+    42: {
+        "core": "Safeguards are layered classifiers, policies, permissions, red-team tests, and human approvals.",
+        "why": "A model can be capable and still unsafe when connected to tools or private data.",
+        "visual": ["input", "policy", "tool gate", "audit log"],
+    },
+    43: {
+        "core": "Agent tools are typed functions with schemas, permissions, and observations.",
+        "why": "Precise tool definitions make model actions parseable, testable, and safer.",
+        "visual": ["schema", "planner", "tool call", "trace"],
+    },
+    44: {
+        "core": "OpenClaw and Hermes-style agents combine providers, persistent memory, skills, tools, and self-improvement loops.",
+        "why": "Self-hosted agents can be very useful, but permissions and sandboxing define the safety boundary.",
+        "visual": ["provider", "memory", "skills/tools", "sandbox"],
+    },
+    45: {
+        "core": "Local serving memory is roughly parameters * bytes_per_weight plus KV cache for context.",
+        "why": "Quantization, context length, and batching determine what can run on your hardware.",
+        "visual": ["weights", "quantize", "KV cache", "tokens/sec"],
+    },
+    46: {
+        "core": "Diffusion learns to reverse a noise process, often inside a compressed latent image space.",
+        "why": "Image models trade compute, control, style, safety, and prompt adherence.",
+        "visual": ["noise", "denoise", "latent", "image"],
+    },
+    47: {
+        "core": "Video models add time: frames must be good individually and consistent across motion.",
+        "why": "Temporal consistency is the extra math and modeling burden beyond image generation.",
+        "visual": ["frame 1", "motion", "frame t", "consistency"],
+    },
+    48: {
+        "core": "Multimodal models encode text, image, audio, video, documents, or UI states into shared representations.",
+        "why": "The model can reason across modalities only after each input becomes model-readable tokens or embeddings.",
+        "visual": ["modality", "encoder", "shared space", "action/answer"],
+    },
+    49: {
+        "core": "A zero-to-hero GenAI stack combines ML basics, tiny models, RAG, fine-tuning, tools, safeguards, media, and deployment review.",
+        "why": "The field changes quickly, so a durable learning path focuses on mechanisms plus current model cards.",
+        "visual": ["learn", "build", "evaluate", "ship safely"],
+    },
+}
 
 
 def md(source: str):
     return nbf.v4.new_markdown_cell(dedent(source).strip())
+
+
+def notebook_number(filename: str) -> int | None:
+    match = re.match(r"(\d+)_", filename)
+    return int(match.group(1)) if match else None
+
+
+def math_visual_cells(filename: str) -> list:
+    number = notebook_number(filename)
+    guide = MATH_VISUAL_GUIDES.get(number)
+    if not guide:
+        return []
+    visual = list(guide["visual"])
+    markdown = md(
+        f"""
+        {MATH_VISUAL_MARKER}
+
+        ## Math + Visual Intuition
+
+        **Core math idea:** {guide["core"]}
+
+        **Why we are doing this:** {guide["why"]}
+
+        **Visual mental model:** {' -> '.join(visual)}
+
+        Keep this section in mind before running the code. The code cells are the mechanics; this is the picture of what the mechanics are trying to show.
+        """
+    )
+    visual_repr = repr(visual)
+    code_cell = code(
+        f"""
+        # {MATH_VISUAL_CODE_MARKER}
+        import matplotlib.pyplot as plt
+
+        labels = {visual_repr}
+        fig, ax = plt.subplots(figsize=(max(7, 2.2 * len(labels)), 2.4))
+        ax.set_xlim(0, len(labels))
+        ax.set_ylim(0, 1)
+        ax.axis("off")
+
+        for i, label in enumerate(labels):
+            ax.text(
+                i + 0.5,
+                0.5,
+                label,
+                ha="center",
+                va="center",
+                fontsize=11,
+                bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="black"),
+            )
+            if i < len(labels) - 1:
+                ax.annotate(
+                    "",
+                    xy=(i + 1.08, 0.5),
+                    xytext=(i + 0.92, 0.5),
+                    arrowprops=dict(arrowstyle="->", linewidth=1.4),
+                )
+
+        ax.set_title("Visual roadmap for this notebook")
+        plt.show()
+        """
+    )
+    return [markdown, code_cell]
+
+
+def enrich_cells(filename: str, cells: list) -> list:
+    if any(MATH_VISUAL_MARKER in getattr(cell, "source", "") for cell in cells):
+        return cells
+    extra = math_visual_cells(filename)
+    if not extra:
+        return cells
+    return [cells[0], *extra, *cells[1:]]
+
+
+def enrich_existing_notebook(filename: str):
+    path = NOTEBOOK_DIR / filename
+    if not path.exists():
+        return
+    nb = nbf.read(path, as_version=4)
+    enriched = enrich_cells(filename, nb.cells)
+    if enriched != nb.cells:
+        nb.cells = enriched
+        nbf.write(nb, path)
+        print(f"Enriched {filename}")
 
 
 def explanation_for_line(stripped: str) -> str | None:
@@ -228,6 +563,7 @@ def wrap_up(exercises: list[str], checks: list[str]):
 
 
 def write_notebook(filename: str, cells: list):
+    cells = enrich_cells(filename, cells)
     nb = nbf.v4.new_notebook(
         cells=cells,
         metadata={
@@ -4790,6 +5126,7 @@ def main():
         old.unlink()
     for filename, builder in NOTEBOOK_BUILDERS:
         if filename.startswith(("01_", "02_")) and (NOTEBOOK_DIR / filename).exists():
+            enrich_existing_notebook(filename)
             print(f"Preserved {filename}")
             continue
         write_notebook(filename, builder())

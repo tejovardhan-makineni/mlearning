@@ -92,6 +92,7 @@ python3 -m jupyter lab
 ## How To Study
 
 - Run notebooks in order the first time.
+- Start each notebook with the "Math + Visual Intuition" section; it gives the formula, the reason, and a simple visual roadmap before the code starts.
 - Re-run each notebook after changing at least one parameter.
 - Do every exercise in a scratch cell.
 - Keep a notes file with the "Check your understanding" answers.
@@ -102,6 +103,7 @@ python3 -m jupyter lab
 
 - The notebooks use local toy datasets and lightweight simulations wherever possible.
 - Code cells are intentionally comment-rich so beginners can follow the purpose of each important line.
+- Every notebook includes a visual roadmap cell near the top so you can connect the math idea to an image before running the full lesson.
 - API-based and heavyweight model deployment examples are intentionally not required.
 - Advanced model landscape sections are date-stamped snapshots checked on 2026-05-07. Re-check current model cards before serious use.
 - The project is learning-first, not production infrastructure.
