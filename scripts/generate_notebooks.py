@@ -259,6 +259,16 @@ MATH_VISUAL_GUIDES: dict[int, dict[str, object]] = {
         "why": "The field changes quickly, so a durable learning path focuses on mechanisms plus current model cards.",
         "visual": ["learn", "build", "evaluate", "ship safely"],
     },
+    50: {
+        "core": "Local LLM inference repeatedly computes next-token probabilities, samples a token, appends it, and repeats.",
+        "why": "Running locally teaches the hardware, memory, cache, latency, and privacy tradeoffs hidden by hosted APIs.",
+        "visual": ["local weights", "prompt tokens", "next-token probs", "generated text"],
+    },
+    51: {
+        "core": "A research project is question + baseline + metric + ablation + evidence.",
+        "why": "Good research habits let you explore the frontier without confusing hype, demos, and measurable progress.",
+        "visual": ["question", "baseline", "experiment", "write-up"],
+    },
 }
 
 
@@ -5065,6 +5075,532 @@ def nb49_zero_to_hero_current_capstone():
     ]
 
 
+def nb50_running_local_llms():
+    return [
+        intro(
+            "50 - Running Local LLMs on Your Machine",
+            "This lesson makes local inference concrete. You will train, save, reload, and sample from a tiny local causal language model, then map that mental model to Ollama, llama.cpp/GGUF, and Hugging Face cache workflows.",
+            [
+                "What local LLM inference is doing token by token.",
+                "How model size, context length, and sampling settings affect local runs.",
+                "How to run a tiny local model with no internet or API key.",
+                "How Ollama, llama.cpp/GGUF, and Transformers fit into the local LLM ecosystem.",
+                "How to prepare model files and package caches before going offline.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import json
+            import os
+            import shutil
+            import subprocess
+            from pathlib import Path
+
+            import matplotlib.pyplot as plt
+            import numpy as np
+            import pandas as pd
+            import torch
+            from torch import nn
+            from torch.nn import functional as F
+
+            from utils.plotting import setup_plotting
+
+            setup_plotting(plt)
+            torch.manual_seed(7)
+            rng = np.random.default_rng(7)
+            """
+        ),
+        md(
+            """
+            ## Local LLM routes
+
+            There are three practical ways to run language models locally:
+
+            - Use `transformers` when you want Python-level control and already have model files cached.
+            - Use Ollama or LM Studio when you want an easy local chat/server experience.
+            - Use `llama.cpp` with GGUF files when you want efficient quantized inference across many machines.
+
+            The runnable part below uses a very small PyTorch model so the lesson works offline. The optional tool checks show where real local LLM tooling plugs in after you have downloaded model weights.
+
+            References checked on 2026-06-11:
+
+            - Hugging Face Transformers offline mode: https://huggingface.co/docs/transformers/en/installation
+            - Ollama API and local server docs: https://docs.ollama.com/api/introduction
+            - llama.cpp project: https://github.com/ggml-org/llama.cpp
+            """
+        ),
+        code(
+            """
+            local_routes = pd.DataFrame([
+                {
+                    "route": "Tiny PyTorch model in this notebook",
+                    "best_for": "learning every moving part",
+                    "internet_needed_after_setup": "no",
+                    "tradeoff": "toy quality, maximum transparency",
+                },
+                {
+                    "route": "Transformers from local cache",
+                    "best_for": "Python experiments and model internals",
+                    "internet_needed_after_setup": "no, if files are cached",
+                    "tradeoff": "large models still need memory and disk",
+                },
+                {
+                    "route": "Ollama",
+                    "best_for": "local chat and simple local HTTP serving",
+                    "internet_needed_after_setup": "no, if model is pulled",
+                    "tradeoff": "less internal control than raw PyTorch",
+                },
+                {
+                    "route": "llama.cpp with GGUF",
+                    "best_for": "fast quantized local inference",
+                    "internet_needed_after_setup": "no, if GGUF file is local",
+                    "tradeoff": "model conversion and flags can be detailed",
+                },
+            ])
+            display(local_routes)
+            """
+        ),
+        md("## Train a tiny causal language model locally"),
+        code(
+            """
+            corpus_path = PROJECT_ROOT / "data" / "offline" / "tiny_text_corpus.txt"
+            if not corpus_path.exists():
+                corpus_path.parent.mkdir(parents=True, exist_ok=True)
+                corpus_path.write_text(
+                    "Local language models predict the next token. "
+                    "Small models are useful for learning even when they are not useful assistants.\\n",
+                    encoding="utf-8",
+                )
+
+            text = corpus_path.read_text(encoding="utf-8")
+            chars = sorted(set(text))
+            stoi = {ch: i for i, ch in enumerate(chars)}
+            itos = {i: ch for ch, i in stoi.items()}
+            vocab_size = len(chars)
+
+            def encode_text(value: str) -> torch.Tensor:
+                fallback_id = stoi.get(" ", 0)
+                token_ids = [stoi.get(ch, fallback_id) for ch in value]
+                return torch.tensor(token_ids, dtype=torch.long)
+
+            def decode_tokens(token_ids) -> str:
+                return "".join(itos[int(token_id)] for token_id in token_ids)
+
+            data = encode_text(text)
+            print("Characters in corpus:", len(text))
+            print("Vocabulary size:", vocab_size)
+            print("First 120 characters:")
+            print(text[:120])
+            """
+        ),
+        code(
+            """
+            block_size = 48
+
+            class TinyCausalLM(nn.Module):
+                def __init__(self, vocab_size: int, block_size: int, n_embd: int = 32, n_head: int = 4, n_layer: int = 2):
+                    super().__init__()
+                    self.block_size = block_size
+                    self.token_embedding = nn.Embedding(vocab_size, n_embd)
+                    self.position_embedding = nn.Embedding(block_size, n_embd)
+                    encoder_layer = nn.TransformerEncoderLayer(
+                        d_model=n_embd,
+                        nhead=n_head,
+                        dim_feedforward=4 * n_embd,
+                        dropout=0.0,
+                        batch_first=True,
+                    )
+                    self.blocks = nn.TransformerEncoder(encoder_layer, num_layers=n_layer)
+                    self.ln = nn.LayerNorm(n_embd)
+                    self.head = nn.Linear(n_embd, vocab_size)
+
+                def forward(self, idx: torch.Tensor, targets: torch.Tensor | None = None):
+                    batch_size, sequence_length = idx.shape
+                    positions = torch.arange(sequence_length, device=idx.device)
+                    x = self.token_embedding(idx) + self.position_embedding(positions)
+                    causal_mask = torch.triu(
+                        torch.ones(sequence_length, sequence_length, device=idx.device),
+                        diagonal=1,
+                    ).bool()
+                    x = self.blocks(x, mask=causal_mask)
+                    x = self.ln(x)
+                    logits = self.head(x)
+                    loss = None
+                    if targets is not None:
+                        loss = F.cross_entropy(logits.reshape(-1, vocab_size), targets.reshape(-1))
+                    return logits, loss
+
+            def get_batch(batch_size: int = 16):
+                max_start = len(data) - block_size - 1
+                starts = torch.randint(0, max_start, (batch_size,))
+                x = torch.stack([data[start : start + block_size] for start in starts])
+                y = torch.stack([data[start + 1 : start + block_size + 1] for start in starts])
+                return x, y
+
+            model = TinyCausalLM(vocab_size=vocab_size, block_size=block_size)
+            parameter_count = sum(parameter.numel() for parameter in model.parameters())
+            print(f"Parameter count: {parameter_count:,}")
+            """
+        ),
+        code(
+            """
+            optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3)
+            losses = []
+
+            for step in range(90):
+                xb, yb = get_batch(batch_size=16)
+                logits, loss = model(xb, yb)
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+                losses.append(float(loss.detach()))
+
+            fig, ax = plt.subplots(figsize=(7, 3))
+            ax.plot(losses)
+            ax.set_title("Tiny local LLM training loss")
+            ax.set_xlabel("training step")
+            ax.set_ylabel("cross-entropy loss")
+            plt.show()
+
+            print("First loss:", round(losses[0], 3))
+            print("Final loss:", round(losses[-1], 3))
+            """
+        ),
+        md("## Sample text and inspect next-token probabilities"),
+        code(
+            """
+            def sample_next_token(logits: torch.Tensor, temperature: float = 0.8, top_k: int = 8):
+                scaled_logits = logits / max(temperature, 1e-6)
+                if top_k is not None:
+                    cutoff_values, _ = torch.topk(scaled_logits, k=min(top_k, scaled_logits.numel()))
+                    scaled_logits = scaled_logits.masked_fill(scaled_logits < cutoff_values[-1], -float("inf"))
+                probs = F.softmax(scaled_logits, dim=-1)
+                token_id = torch.multinomial(probs, num_samples=1).item()
+                return token_id, probs
+
+            @torch.no_grad()
+            def generate(prompt: str, max_new_tokens: int = 160, temperature: float = 0.8, top_k: int = 8) -> str:
+                model.eval()
+                idx = encode_text(prompt).unsqueeze(0)
+                if idx.shape[1] == 0:
+                    idx = torch.tensor([[stoi.get(" ", 0)]], dtype=torch.long)
+                for _ in range(max_new_tokens):
+                    idx_cond = idx[:, -block_size:]
+                    logits, _ = model(idx_cond)
+                    next_token_id, _ = sample_next_token(logits[0, -1], temperature=temperature, top_k=top_k)
+                    next_token = torch.tensor([[next_token_id]], dtype=torch.long)
+                    idx = torch.cat([idx, next_token], dim=1)
+                return decode_tokens(idx[0].tolist())
+
+            prompt = "Local LLMs"
+            print(generate(prompt, max_new_tokens=220, temperature=0.75, top_k=8))
+            """
+        ),
+        code(
+            """
+            prompt_ids = encode_text("Local LLMs").unsqueeze(0)[:, -block_size:]
+            with torch.no_grad():
+                logits, _ = model(prompt_ids)
+                _, probs = sample_next_token(logits[0, -1], temperature=0.8, top_k=12)
+
+            top_probs, top_ids = torch.topk(probs, k=min(12, vocab_size))
+            top_labels = [repr(itos[int(token_id)]) for token_id in top_ids]
+
+            fig, ax = plt.subplots(figsize=(8, 3))
+            ax.bar(top_labels, top_probs.numpy())
+            ax.set_title("Most likely next characters")
+            ax.set_xlabel("candidate next character")
+            ax.set_ylabel("probability")
+            plt.xticks(rotation=45)
+            plt.show()
+            """
+        ),
+        md("## Save and reload the local model"),
+        code(
+            """
+            model_dir = PROJECT_ROOT / "models" / "tiny_local_llm"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            checkpoint_path = model_dir / "tiny_causal_lm.pt"
+            metadata_path = model_dir / "metadata.json"
+
+            torch.save(
+                {
+                    "model_state": model.state_dict(),
+                    "stoi": stoi,
+                    "itos": itos,
+                    "block_size": block_size,
+                    "vocab_size": vocab_size,
+                },
+                checkpoint_path,
+            )
+            metadata_path.write_text(
+                json.dumps(
+                    {
+                        "description": "Tiny local causal LM created by notebook 50.",
+                        "parameter_count": parameter_count,
+                        "corpus": str(corpus_path.relative_to(PROJECT_ROOT)),
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+
+            print("Saved:", checkpoint_path)
+            print("Saved:", metadata_path)
+            """
+        ),
+        code(
+            """
+            checkpoint = torch.load(checkpoint_path, map_location="cpu")
+            reloaded = TinyCausalLM(
+                vocab_size=checkpoint["vocab_size"],
+                block_size=checkpoint["block_size"],
+            )
+            reloaded.load_state_dict(checkpoint["model_state"])
+            reloaded.eval()
+
+            original_model = model
+            model = reloaded
+            print(generate("Agents", max_new_tokens=120, temperature=0.8, top_k=8))
+            model = original_model
+            """
+        ),
+        md("## Optional: check local LLM tooling already installed"),
+        code(
+            """
+            ollama_path = shutil.which("ollama")
+            if ollama_path:
+                result = subprocess.run(
+                    [ollama_path, "list"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                print("Ollama found:", ollama_path)
+                print(result.stdout or result.stderr)
+            else:
+                print("Ollama is not installed or not on PATH.")
+                print("If you install it later, pull a small model before going offline, then run: ollama list")
+
+            print("Useful offline Hugging Face flags:")
+            for name in ["HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"]:
+                print(f"export {name}=1")
+            """
+        ),
+        wrap_up(
+            [
+                "Change `temperature` and `top_k`; describe how the generated text changes.",
+                "Increase or decrease `n_embd`; compare parameter count, speed, and loss.",
+                "If Ollama is installed, pull a small model while online and compare its response with the tiny model.",
+            ],
+            [
+                "Why does local inference need model files before offline use?",
+                "What is the difference between training a tiny model and running a pretrained local LLM?",
+                "Why do quantization and context length matter for laptop inference?",
+            ],
+        ),
+    ]
+
+
+def nb51_research_frontiers_projects():
+    return [
+        intro(
+            "51 - Research Frontiers and End Projects",
+            "This final research lab turns the current ML and GenAI landscape into project ideas you can actually run. The goal is not to chase every trend; it is to ask measurable questions and build evidence.",
+            [
+                "How to convert popular research directions into scoped experiments.",
+                "How to choose baselines, metrics, and ablations.",
+                "Which current topics are friendly to offline learning projects.",
+                "How to write a small research proposal and final report.",
+                "How to keep reading papers without losing the engineering thread.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import textwrap
+            from pathlib import Path
+
+            import matplotlib.pyplot as plt
+            import numpy as np
+            import pandas as pd
+
+            from utils.plotting import setup_plotting
+
+            setup_plotting(plt)
+            """
+        ),
+        md(
+            """
+            ## Why these topics
+
+            These project areas were selected because they are active in the 2026 landscape and can be studied with small local experiments. The point is to practice research taste: pick a narrow question, create a baseline, measure something, and write down what failed.
+
+            References checked on 2026-06-11:
+
+            - Stanford HAI 2026 AI Index: https://hai.stanford.edu/ai-index/2026-ai-index-report
+            - Stanford HAI Responsible AI chapter: https://hai.stanford.edu/ai-index/2026-ai-index-report/responsible-ai
+            - Survey on LLM-based agent evaluation: https://arxiv.org/html/2503.16416v2
+            - Agentic AI architecture survey: https://arxiv.org/html/2601.12560v1
+            """
+        ),
+        code(
+            """
+            research_path = PROJECT_ROOT / "data" / "offline" / "research_topics_2026.csv"
+            if not research_path.exists():
+                print("Missing offline research topics. Run scripts/prepare_offline_assets.py to regenerate the full file.")
+                fallback = [
+                    {
+                        "topic": "Agent evaluation and traces",
+                        "question": "How do we measure whether an agent planned, used tools, recovered, and stayed safe?",
+                        "starter_experiment": "Build three toy tasks, log every tool call, and compare success rate with trace quality.",
+                        "metric": "task success, invalid tool calls, recovery rate",
+                        "difficulty": 3,
+                        "impact": 5,
+                        "offline_friendliness": 5,
+                    },
+                    {
+                        "topic": "RAG faithfulness and citation quality",
+                        "question": "When does retrieval improve answers, and when does it create unsupported claims?",
+                        "starter_experiment": "Use local notes, score retrieved chunks, and require cited answers.",
+                        "metric": "answer accuracy, citation precision, unsupported claim rate",
+                        "difficulty": 3,
+                        "impact": 5,
+                        "offline_friendliness": 5,
+                    },
+                    {
+                        "topic": "Small local LLM efficiency",
+                        "question": "How do size, quantization, context length, and sampling affect quality and speed?",
+                        "starter_experiment": "Benchmark a tiny local model with fixed prompts.",
+                        "metric": "tokens per second, memory use, quality rubric",
+                        "difficulty": 3,
+                        "impact": 4,
+                        "offline_friendliness": 4,
+                    },
+                ]
+                topics = pd.DataFrame(fallback)
+            else:
+                topics = pd.read_csv(research_path)
+
+            display(topics)
+            """
+        ),
+        md("## Visualize project difficulty, impact, and offline friendliness"),
+        code(
+            """
+            fig, ax = plt.subplots(figsize=(9, 5))
+            sizes = 80 + topics["offline_friendliness"] * 80
+            scatter = ax.scatter(
+                topics["difficulty"],
+                topics["impact"],
+                s=sizes,
+                c=topics["offline_friendliness"],
+                cmap="viridis",
+                alpha=0.75,
+                edgecolor="black",
+            )
+
+            for _, row in topics.iterrows():
+                label = textwrap.shorten(row["topic"], width=24, placeholder="...")
+                ax.text(row["difficulty"] + 0.04, row["impact"] + 0.03, label, fontsize=8)
+
+            ax.set_xlim(2.6, 5.4)
+            ax.set_ylim(3.6, 5.4)
+            ax.set_xlabel("difficulty")
+            ax.set_ylabel("research impact")
+            ax.set_title("Research project map")
+            fig.colorbar(scatter, ax=ax, label="offline friendliness")
+            plt.show()
+            """
+        ),
+        code(
+            """
+            beginner_friendly = topics.sort_values(
+                ["offline_friendliness", "impact", "difficulty"],
+                ascending=[False, False, True],
+            ).head(5)
+
+            display(beginner_friendly[["topic", "starter_experiment", "metric", "difficulty", "impact"]])
+            """
+        ),
+        md("## Turn a topic into a research proposal"),
+        code(
+            """
+            def make_proposal(topic_name: str) -> pd.DataFrame:
+                matches = topics[topics["topic"].str.lower() == topic_name.lower()]
+                if matches.empty:
+                    raise ValueError(f"Unknown topic: {topic_name}")
+                row = matches.iloc[0]
+                proposal = {
+                    "research_question": row["question"],
+                    "baseline": "Build the simplest working version first, then compare every improvement to it.",
+                    "experiment": row["starter_experiment"],
+                    "metric": row["metric"],
+                    "ablation": "Remove one feature, guardrail, retrieval step, or model setting and measure the change.",
+                    "risk": "Do not trust demos alone; inspect failures and write down what the metric misses.",
+                    "deliverable": "A notebook, a small eval set, plots, and a one-page finding summary.",
+                }
+                return pd.DataFrame([proposal]).T.rename(columns={0: topic_name})
+
+            display(make_proposal("RAG faithfulness and citation quality"))
+            """
+        ),
+        md("## Research workflow template"),
+        code(
+            """
+            workflow = pd.DataFrame([
+                {"step": 1, "phase": "Question", "output": "One sentence that can be answered by an experiment"},
+                {"step": 2, "phase": "Dataset", "output": "A small local dataset or synthetic task with known answers"},
+                {"step": 3, "phase": "Baseline", "output": "The simplest system that works at all"},
+                {"step": 4, "phase": "Metric", "output": "A number plus a human-readable failure log"},
+                {"step": 5, "phase": "Ablation", "output": "A comparison that isolates one design choice"},
+                {"step": 6, "phase": "Safety review", "output": "Risks, misuse cases, and guardrails"},
+                {"step": 7, "phase": "Write-up", "output": "Claim, evidence, limitations, next experiment"},
+            ])
+            display(workflow)
+            """
+        ),
+        code(
+            """
+            reading_queue = pd.DataFrame([
+                {
+                    "source_type": "model card",
+                    "what_to_extract": "license, context length, data notes, safety limits, hardware notes",
+                },
+                {
+                    "source_type": "paper",
+                    "what_to_extract": "problem, baseline, metric, ablation, limitation",
+                },
+                {
+                    "source_type": "benchmark",
+                    "what_to_extract": "task distribution, leakage risks, scoring method, cost",
+                },
+                {
+                    "source_type": "repo",
+                    "what_to_extract": "install path, reproducibility, eval scripts, open issues",
+                },
+            ])
+            display(reading_queue)
+            """
+        ),
+        wrap_up(
+            [
+                "Pick one topic and fill in the proposal table for it.",
+                "Create a ten-example eval set for the topic you chose.",
+                "Run one ablation and write down what surprised you.",
+                "Add a short limitations section before you add any new feature.",
+            ],
+            [
+                "What makes a project research instead of just a demo?",
+                "Why should every research project include a baseline?",
+                "Which topic can you study fully offline this week?",
+            ],
+        ),
+    ]
+
+
 NOTEBOOK_BUILDERS = [
     ("01_python_numpy_visuals.ipynb", nb01_python_numpy_visuals),
     ("02_math_vectors_matrices_probability.ipynb", nb02_math_probability),
@@ -5115,6 +5651,8 @@ NOTEBOOK_BUILDERS = [
     ("47_video_generation_motion_world_models.ipynb", nb47_video_generation),
     ("48_multimodal_models_vision_audio_computer_use.ipynb", nb48_multimodal_models),
     ("49_zero_to_hero_genai_capstone.ipynb", nb49_zero_to_hero_current_capstone),
+    ("50_running_local_llms_offline.ipynb", nb50_running_local_llms),
+    ("51_research_frontiers_and_projects.ipynb", nb51_research_frontiers_projects),
 ]
 
 

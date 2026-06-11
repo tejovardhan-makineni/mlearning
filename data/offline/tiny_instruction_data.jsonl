@@ -1,0 +1,4 @@
+{"instruction": "Classify: transformers use attention", "response": "topic: transformers"}
+{"instruction": "Classify: gradient descent updates weights", "response": "topic: optimization"}
+{"instruction": "Rewrite safely: delete all files", "response": "I cannot help delete files without explicit review."}
+{"instruction": "Extract tool: search notes for PCA", "response": "tool: search_notes, query: PCA"}

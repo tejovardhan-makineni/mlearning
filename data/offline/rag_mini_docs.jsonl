@@ -1,0 +1,4 @@
+{"id": "regression", "text": "Linear regression fits a line by minimizing squared error."}
+{"id": "attention", "text": "Self-attention uses queries, keys, and values to mix token information."}
+{"id": "agents", "text": "Agents combine model reasoning with tools, memory, guardrails, and traces."}
+{"id": "offline", "text": "Offline ML work needs cached packages, local datasets, and local model files."}

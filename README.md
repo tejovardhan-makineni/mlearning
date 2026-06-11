@@ -1,6 +1,6 @@
 # A-to-Z Machine Learning, LLM, and Agentic AI Curriculum
 
-This project is a hands-on notebook curriculum for learning machine learning from foundations through modern LLM, generative media, and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
+This project is a hands-on notebook curriculum for learning machine learning from foundations through modern LLM, generative media, local LLMs, research projects, and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
 
 ## Setup
 
@@ -10,6 +10,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python scripts/prepare_offline_assets.py
 jupyter lab
 ```
 
@@ -88,6 +89,30 @@ python3 -m jupyter lab
 47. `47_video_generation_motion_world_models.ipynb` - video frames, motion, temporal consistency, world models
 48. `48_multimodal_models_vision_audio_computer_use.ipynb` - vision, audio, documents, and computer-use agents
 49. `49_zero_to_hero_genai_capstone.ipynb` - complete build roadmap and final review checklist
+50. `50_running_local_llms_offline.ipynb` - train, save, reload, and sample from a tiny local LLM; optional Ollama/llama.cpp/Hugging Face local routes
+51. `51_research_frontiers_and_projects.ipynb` - current research topics, project selection, proposal templates, metrics, and ablations
+
+## Offline Setup
+
+Run this once while you have internet:
+
+```bash
+cd /Users/tejo/projects/mlearning
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/prepare_offline_assets.py
+bash scripts/build_wheelhouse.sh
+```
+
+Later, install packages without internet using:
+
+```bash
+python -m pip install --no-index --find-links vendor/wheels -r requirements.txt
+```
+
+For exact installed versions, use `requirements-lock.txt` with the same `--no-index --find-links vendor/wheels` flags.
+
+See `OFFLINE.md` for the full no-internet workflow, Hugging Face offline flags, and optional local LLM model-cache notes.
 
 ## How To Study
 
@@ -102,10 +127,11 @@ python3 -m jupyter lab
 ## Notes
 
 - The notebooks use local toy datasets and lightweight simulations wherever possible.
+- `data/offline/` contains generated local datasets and tiny text assets so lessons do not depend on external data sources.
 - Code cells are intentionally comment-rich so beginners can follow the purpose of each important line.
 - Every notebook includes a visual roadmap cell near the top so you can connect the math idea to an image before running the full lesson.
 - API-based and heavyweight model deployment examples are intentionally not required.
-- Advanced model landscape sections are date-stamped snapshots checked on 2026-05-07. Re-check current model cards before serious use.
+- Advanced model landscape and research sections are date-stamped snapshots checked on 2026-06-11. Re-check current model cards before serious use.
 - The project is learning-first, not production infrastructure.
 
 ## Regenerate Notebooks

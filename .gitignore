@@ -1,4 +1,6 @@
 .venv/
+vendor/wheels/
+models/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -9,4 +11,3 @@ __pycache__/
 .ruff_cache/
 
 .DS_Store
-

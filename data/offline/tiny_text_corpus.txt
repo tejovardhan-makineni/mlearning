@@ -1,0 +1,8 @@
+Machine learning is the study of systems that improve from data.
+A model sees examples, makes predictions, measures error, and updates parameters.
+Linear regression learns a line. Neural networks learn layers of features.
+Transformers read tokens with attention. Local LLMs predict the next token on your own machine.
+Good AI projects need data checks, baselines, evaluation, safeguards, and honest write-ups.
+Agents combine language models with tools, memory, plans, traces, and human review.
+Research starts with a question, a baseline, a metric, and a careful comparison.
+Offline practice is useful because it forces you to understand what runs on your hardware.
