@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this curriculum in your work or teaching, please cite it as below."
+title: "A-to-Z Machine Learning, LLM, and Agentic AI Curriculum"
+abstract: >-
+  A hands-on, offline-friendly Jupyter-notebook curriculum that teaches machine
+  learning from first principles through modern large language models and
+  agentic AI. Notebooks are generated from a single Python script and paired
+  with reusable utilities for metrics, plotting, and agents, so learners can
+  work through the material without paid APIs or large downloads.
+type: software
+version: "1.0.0"
+date-released: "2026-08-13"
+license: MIT
+repository-code: "https://github.com/tejovardhan-makineni/mlearning"
+url: "https://github.com/tejovardhan-makineni/mlearning"
+keywords:
+  - machine-learning
+  - deep-learning
+  - large-language-models
+  - agentic-ai
+  - education
+  - jupyter-notebooks
+authors:
+  - family-names: "Makineni"
+    given-names: "Tejo Vardhan"

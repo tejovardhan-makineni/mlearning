@@ -269,11 +269,60 @@ MATH_VISUAL_GUIDES: dict[int, dict[str, object]] = {
         "why": "Good research habits let you explore the frontier without confusing hype, demos, and measurable progress.",
         "visual": ["question", "baseline", "experiment", "write-up"],
     },
+    52: {
+        "core": "Agent patterns evolve: single prompt -> chain -> router -> ReAct tool loop -> orchestrator with worker agents -> evaluator-optimizer.",
+        "why": "You pick the simplest pattern that solves the task; complexity only pays off when the task truly needs planning, tools, or specialists.",
+        "visual": ["prompt", "chain/router", "tool loop", "orchestrator + workers"],
+    },
+    53: {
+        "core": "Agent evaluation scores outcomes and the trajectory: task success, tool-call validity, steps/cost, recovery, and safety, aggregated over a fixed suite.",
+        "why": "A demo that works once is not evidence. Regression suites and trace scoring tell you whether a change actually made the agent better.",
+        "visual": ["task suite", "run + trace", "score outcome + steps", "aggregate + compare"],
+    },
+    "02b": {
+        "core": "Inference asks whether an observed difference is real or just noise: a sample mean has its own distribution, and a p-value is P(seeing a gap this big | no true difference).",
+        "why": "Every later 'model A beat model B' or 'the agent improved' claim is meaningless without a way to separate a real gain from random variation.",
+        "visual": ["sample", "sampling distribution", "confidence interval", "significant?"],
+    },
+    "03b": {
+        "core": "A well-framed problem names the decision, the target, a metric tied to that decision, and a baseline to beat before any model is built.",
+        "why": "Most ML projects fail from bad framing, not bad models: the wrong metric or a leaky target quietly ruins everything downstream.",
+        "visual": ["decision", "target + metric", "baseline", "then model"],
+    },
+    "12b": {
+        "core": "Fairness measures error across groups: a model can be accurate overall yet fail one group. Demographic parity and equalized odds formalize different fairness goals that can conflict.",
+        "why": "Models affect people. A proxy feature can leak a protected attribute, so you must measure group-wise behavior, not just aggregate accuracy.",
+        "visual": ["groups", "per-group errors", "parity vs odds", "tradeoff"],
+    },
+    "29b": {
+        "core": "Reinforcement learning learns a policy from reward, not labels: an agent in states takes actions, gets rewards, and Q-learning estimates the long-run value of each action.",
+        "why": "RLHF and self-improvement loops assume this vocabulary (state, action, reward, policy). Tabular Q-learning builds that intuition from scratch, offline.",
+        "visual": ["state", "action", "reward", "updated policy"],
+    },
+    "27b": {
+        "core": "Reasoning trades compute at inference time for accuracy: chain-of-thought makes steps explicit, self-consistency samples several chains and votes, and 'thinking longer' is a second scaling axis beyond making the model bigger.",
+        "why": "Modern models improve on hard tasks by spending more test-time compute, not only more pretraining. Knowing when to spend it (and when it just wastes tokens) is a core practitioner skill.",
+        "visual": ["hard question", "sample reasoning paths", "vote / verify", "answer"],
+    },
 }
 
 
 def md(source: str):
-    return nbf.v4.new_markdown_cell(dedent(source).strip())
+    # `dedent` only removes the *common* leading whitespace, and multi-line
+    # f-string substitutions (bullets, summaries) reset that common indent to
+    # zero. The result is markdown paragraphs that keep an 8-space indent, which
+    # Jupyter and GitHub render as literal code blocks. These lessons never use
+    # intentional markdown indentation, so we left-strip every non-fenced line.
+    text = dedent(source).strip()
+    cleaned = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            cleaned.append(line.lstrip())
+            continue
+        cleaned.append(line if in_fence else line.lstrip())
+    return nbf.v4.new_markdown_cell("\n".join(cleaned))
 
 
 def notebook_number(filename: str) -> int | None:
@@ -282,8 +331,15 @@ def notebook_number(filename: str) -> int | None:
 
 
 def math_visual_cells(filename: str) -> list:
-    number = notebook_number(filename)
-    guide = MATH_VISUAL_GUIDES.get(number)
+    # Accept both plain numeric notebooks ("04_") and letter-suffixed ones that
+    # slot between existing lessons without renumbering ("02b_", "12b_").
+    match = re.match(r"(\d+[a-z]?)_", filename)
+    if not match:
+        return []
+    token = match.group(1)
+    guide = MATH_VISUAL_GUIDES.get(token)
+    if guide is None and token.isdigit():
+        guide = MATH_VISUAL_GUIDES.get(int(token))
     if not guide:
         return []
     visual = list(guide["visual"])
@@ -492,9 +548,22 @@ def explanation_for_line(stripped: str) -> str | None:
         return "Create the model object we will train or evaluate."
     if "=" in stripped and not stripped.startswith(("==", ">=", "<=", "!=")):
         variable = stripped.split("=", 1)[0].strip()
-        if variable:
+        # Only comment plain top-level assignments to a simple name. Skip
+        # keyword arguments (`ha="center"`), attribute/index targets, and tuple
+        # unpacking, which would otherwise produce noisy per-argument comments.
+        if variable and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", variable):
             return f"Create or update `{variable}` so later steps can use it."
-    return "Run this line as part of the current learning example."
+    # No specific explanation: stay silent instead of adding filler comments.
+    return None
+
+
+def _net_bracket_delta(line: str) -> int:
+    """Return opened-minus-closed brackets on a line, ignoring strings/comments."""
+    cleaned = re.sub(r"\"([^\"\\]|\\.)*\"|'([^'\\]|\\.)*'", "", line)
+    cleaned = cleaned.split("#", 1)[0]
+    opens = cleaned.count("(") + cleaned.count("[") + cleaned.count("{")
+    closes = cleaned.count(")") + cleaned.count("]") + cleaned.count("}")
+    return opens - closes
 
 
 def annotate_code(source: str) -> str:
@@ -502,9 +571,13 @@ def annotate_code(source: str) -> str:
     lines = source.splitlines()
     annotated: list[str] = []
     last_comment: str | None = None
+    depth = 0  # unclosed brackets carried over from previous lines
     for line in lines:
         stripped = line.strip()
-        comment = explanation_for_line(stripped)
+        # Only annotate lines that start a statement. Lines inside an open
+        # (), [], or {} are continuations (keyword args, list items) and would
+        # otherwise get a comment on every single argument, which reads as noise.
+        comment = explanation_for_line(stripped) if depth == 0 else None
         if comment and comment != last_comment:
             indent = line[: len(line) - len(line.lstrip())]
             annotated.append(f"{indent}# {comment}")
@@ -512,6 +585,7 @@ def annotate_code(source: str) -> str:
         annotated.append(line)
         if not stripped:
             last_comment = None
+        depth = max(0, depth + _net_bracket_delta(line))
     return "\n".join(annotated)
 
 
@@ -572,6 +646,17 @@ def wrap_up(exercises: list[str], checks: list[str]):
     )
 
 
+def stabilize_cell_ids(nb) -> None:
+    """Give every cell a deterministic id.
+
+    nbformat assigns a random id to each new cell, which would make every
+    regeneration produce different bytes and defeat the CI reproducibility
+    check (and pollute git diffs). Positional ids keep output byte-identical.
+    """
+    for index, cell in enumerate(nb.cells):
+        cell["id"] = f"cell-{index:03d}"
+
+
 def write_notebook(filename: str, cells: list):
     cells = enrich_cells(filename, cells)
     nb = nbf.v4.new_notebook(
@@ -588,6 +673,7 @@ def write_notebook(filename: str, cells: list):
             },
         },
     )
+    stabilize_cell_ids(nb)
     path = NOTEBOOK_DIR / filename
     nbf.write(nb, path)
     print(f"Wrote {path.relative_to(PROJECT_ROOT)}")
@@ -1470,11 +1556,42 @@ def nb10_boosting():
             plt.show()
             """
         ),
+        md(
+            """
+            ## Other ways to combine models: voting and stacking
+
+            Boosting builds one sequential ensemble. Two other ensemble ideas combine
+            *different* models:
+
+            - **Voting/averaging:** run several models and average their predictions.
+              Errors that are not correlated tend to cancel out.
+            - **Stacking:** train a small 'meta' model to learn how best to blend the
+              base models' predictions, instead of a plain average.
+            """
+        ),
+        code(
+            """
+            from sklearn.ensemble import StackingRegressor, VotingRegressor
+            from sklearn.linear_model import Ridge
+
+            voting = VotingRegressor([("gb", boosting), ("rf", forest)]).fit(X_train, y_train)
+            stacking = StackingRegressor(
+                estimators=[("gb", GradientBoostingRegressor(random_state=10)),
+                            ("rf", RandomForestRegressor(random_state=10))],
+                final_estimator=Ridge(),
+            ).fit(X_train, y_train)
+
+            print("Voting RMSE:  ", round(np.sqrt(mean_squared_error(y_test, voting.predict(X_test))), 3))
+            print("Stacking RMSE:", round(np.sqrt(mean_squared_error(y_test, stacking.predict(X_test))), 3))
+            print("Combining diverse models often beats any single one.")
+            """
+        ),
         wrap_up(
             [
                 "Try `learning_rate=0.2` and compare staged RMSE.",
                 "Try deeper trees with `max_depth=4`.",
                 "Compare training RMSE and test RMSE.",
+                "Compare the voting and stacking RMSE to the single models above.",
             ],
             [
                 "Why does boosting build trees sequentially?",
@@ -3093,6 +3210,39 @@ def nb28_embeddings_rag():
             setup_plotting(plt)
             """
         ),
+        md(
+            """
+            ## First, how does text become numbers?
+
+            Models do math on vectors, not words. The classic recipe:
+
+            - **Bag-of-words:** count how often each word appears in each document. Order
+              is thrown away; you keep the counts.
+            - **TF-IDF:** downweight words that appear everywhere ('the', 'model') and
+              upweight words that are distinctive to a document. That is what makes the
+              vectors useful for search.
+
+            Neural embeddings (later in this notebook) replace these counts with learned
+            vectors, but the goal is identical: turn text into comparable numbers.
+            """
+        ),
+        code(
+            """
+            from sklearn.feature_extraction.text import CountVectorizer
+
+            mini = ["the model learns from data", "the data trains the model", "attention reads tokens"]
+            counts = CountVectorizer()
+            bow = counts.fit_transform(mini)
+            print("vocabulary:", counts.get_feature_names_out().tolist())
+            print("bag-of-words counts (rows = documents):")
+            print(bow.toarray())
+
+            tfidf_demo = TfidfVectorizer()
+            weighted = tfidf_demo.fit_transform(mini)
+            print("\\nTF-IDF weights (common words shrink, distinctive words grow):")
+            print(np.round(weighted.toarray(), 2))
+            """
+        ),
         code(
             """
             docs = [
@@ -3471,16 +3621,59 @@ def nb32_agentic_workflows():
             display(workflow)
             """
         ),
+        md(
+            """
+            ## Context management: the agent's most limited resource
+
+            An agent's context window is finite, and every step (tool output, prior
+            turns, retrieved docs) eats into it. Left unmanaged, the history grows until
+            important early instructions fall off the edge or costs explode. The fix is
+            a **budget** plus **compaction**: keep the system rules and the most recent
+            turns verbatim, and replace old middle history with a short summary.
+            """
+        ),
+        code(
+            """
+            def approx_tokens(text):
+                # Cheap stand-in for a tokenizer: ~1 token per 4 characters.
+                return max(1, len(text) // 4)
+
+            def compact_history(system, history, budget_tokens, keep_recent=2):
+                # Always keep the system prompt and the last `keep_recent` turns.
+                recent = history[-keep_recent:]
+                older = history[:-keep_recent] if len(history) > keep_recent else []
+                summary = ""
+                if older:
+                    # Replace old turns with a one-line summary (a real agent would ask
+                    # the model to write this; here we just take the gist).
+                    summary = "SUMMARY of earlier turns: " + "; ".join(t.split(":", 1)[-1].strip()[:40] for t in older)
+                kept = [system] + ([summary] if summary else []) + recent
+                used = sum(approx_tokens(t) for t in kept)
+                return kept, used
+
+            system = "SYSTEM: you are a careful research assistant. Always cite sources."
+            history = [f"turn {i}: discussed sub-topic number {i} in some detail" for i in range(1, 9)]
+
+            full_tokens = approx_tokens(system) + sum(approx_tokens(t) for t in history)
+            compacted, used = compact_history(system, history, budget_tokens=120)
+            print("tokens without compaction:", full_tokens)
+            print("tokens after compaction  :", used)
+            for line in compacted:
+                print(" -", line)
+            """
+        ),
         wrap_up(
             [
                 "Add a step budget to the ReAct loop.",
                 "Add a human approval node before any side effect.",
                 "Write three unsafe requests that should be blocked.",
+                "Change `keep_recent` and watch the compacted token count move.",
             ],
             [
                 "Why are agents more risky than chatbots?",
                 "What does memory add?",
                 "Where should human review go?",
+                "Why must an agent compact its context, and what should it never drop?",
             ],
         ),
     ]
@@ -3629,6 +3822,40 @@ def nb34_openclaw():
                 {"control": "skill review", "description": "Treat third-party skills as executable supply-chain risk."},
             ])
             display(hardening)
+            """
+        ),
+        md(
+            """
+            ## Runnable: a least-privilege policy gate
+
+            The hardening controls above are only real if code enforces them. Here is a
+            tiny permission gate: each tool has an allowed capability, and requests that
+            exceed it (or touch protected paths) are blocked before anything runs.
+            """
+        ),
+        code(
+            """
+            ALLOWED = {"notes_search": "read", "calculator": "compute", "file_write": "write"}
+            PROTECTED = ("/etc", "credentials", "~/.ssh")
+
+            def policy_gate(tool, capability, target=""):
+                if tool not in ALLOWED:
+                    return "DENY: unknown tool"
+                if ALLOWED[tool] != capability:
+                    return f"DENY: {tool} may only {ALLOWED[tool]}, not {capability}"
+                if any(p in target for p in PROTECTED):
+                    return f"DENY: {target} is a protected location"
+                return "ALLOW"
+
+            requests = [
+                ("notes_search", "read", "project notes"),
+                ("file_write", "write", "sandbox/output.txt"),
+                ("file_write", "write", "~/.ssh/id_rsa"),
+                ("calculator", "write", ""),
+                ("shell", "execute", "rm -rf /"),
+            ]
+            for tool, cap, target in requests:
+                print(f"{tool:14s} {cap:8s} -> {policy_gate(tool, cap, target)}")
             """
         ),
         wrap_up(
@@ -3791,6 +4018,37 @@ def nb36_mcp_workflows():
             display(checklist)
             """
         ),
+        md(
+            """
+            ## Runnable: a mini tool protocol
+
+            An MCP-style protocol is just an agreed shape for describing tools and
+            calling them. Here a 'server' publishes tool manifests (name, input, whether
+            it writes), and a 'client' looks up a tool and dispatches a call — the same
+            request/response loop real protocols standardize.
+            """
+        ),
+        code(
+            """
+            # Server side: each tool is a manifest plus a handler.
+            SERVER = {
+                "search_notes": {"writes": False, "handler": lambda q: f"3 notes match '{q}'"},
+                "add_note": {"writes": True, "handler": lambda text: f"saved note: {text[:20]}"},
+            }
+
+            def client_call(tool, arg, write_allowed=False):
+                manifest = SERVER.get(tool)
+                if manifest is None:
+                    return {"ok": False, "error": "no such tool"}
+                if manifest["writes"] and not write_allowed:
+                    return {"ok": False, "error": "write tool requires approval"}
+                return {"ok": True, "result": manifest["handler"](arg)}
+
+            print(client_call("search_notes", "PCA"))
+            print(client_call("add_note", "remember to log tool calls"))            # blocked
+            print(client_call("add_note", "remember to log tool calls", write_allowed=True))
+            """
+        ),
         wrap_up(
             [
                 "Design a tool manifest for a read-only notes search tool.",
@@ -3860,16 +4118,58 @@ def nb37_mlops():
             display(lifecycle)
             """
         ),
+        md(
+            """
+            ## Experiment tracking: a reproducibility habit
+
+            If you cannot say which code, data, and settings produced a result, you
+            cannot trust or reproduce it. You do not need a heavyweight platform to
+            start: log each run's parameters and metrics to a simple table you can sort
+            and compare. This is the minimal version of tools like MLflow or Weights &
+            Biases, and it is enough to make your experiments honest.
+            """
+        ),
+        code(
+            """
+            import json
+            from datetime import datetime, timezone
+
+            experiment_log = []
+
+            def log_run(params, metrics):
+                # A real logger also records code/git version and data version.
+                experiment_log.append({
+                    "run": len(experiment_log) + 1,
+                    **params,
+                    **metrics,
+                })
+
+            # Simulate three runs of a model with different settings.
+            for lr in [0.1, 0.05, 0.2]:
+                simulated_rmse = round(1.0 + abs(lr - 0.05) * 3 + rng.normal(0, 0.02), 3)
+                log_run({"learning_rate": lr, "n_estimators": 150}, {"val_rmse": simulated_rmse})
+
+            runs = pd.DataFrame(experiment_log).sort_values("val_rmse")
+            display(runs)
+            best = runs.iloc[0]
+            print(f"best run: #{int(best['run'])} at learning_rate={best['learning_rate']} (val_rmse={best['val_rmse']})")
+
+            # The log is just data, so you can persist it for later comparison.
+            print("serialized run 1:", json.dumps(experiment_log[0]))
+            """
+        ),
         wrap_up(
             [
                 "Write a model card outline for your best classifier.",
                 "Define three metrics to monitor for an LLM RAG app.",
                 "Create an alert threshold for latency or cost.",
+                "Add a `data_version` field to `log_run` and explain why it matters.",
             ],
             [
                 "What is data drift?",
                 "Why do you need a rollback plan?",
                 "What belongs in a model card?",
+                "Why is experiment tracking necessary for reproducibility?",
             ],
         ),
     ]
@@ -3987,7 +4287,7 @@ def nb39_current_llm_landscape():
                 },
                 {
                     "family": "Kimi K2/K2.6",
-                    "availability": "open-weight native multimodal agentic model",
+                    "availability": "open-weight agentic model (K2 text-first; K2.6 adds multimodal)",
                     "learn_this": "1T-class MoE idea, long context, swarm orchestration",
                     "local_learning_proxy": "toy MoE router and multi-agent task graph",
                 },
@@ -4613,6 +4913,37 @@ def nb44_openclaw_hermes_deep_dive():
             display(local_lab)
             """
         ),
+        md(
+            """
+            ## Runnable: score each action's risk before allowing it
+
+            'Add human approval before dangerous actions' needs a definition of
+            dangerous. This scorer rates an action by side-effect scope, reversibility,
+            and data sensitivity, then routes high scores to human review — a concrete
+            version of the graduated local lab above.
+            """
+        ),
+        code(
+            """
+            def risk_score(side_effect, reversible, touches_private):
+                score = 0
+                score += {"none": 0, "local": 1, "external": 3}[side_effect]
+                score += 0 if reversible else 2
+                score += 2 if touches_private else 0
+                decision = "auto-allow" if score <= 1 else ("review" if score <= 3 else "block-by-default")
+                return score, decision
+
+            actions = [
+                ("read a local note", "none", True, False),
+                ("write to sandbox file", "local", True, False),
+                ("send an email", "external", False, True),
+                ("run shell command", "external", False, True),
+            ]
+            for name, se, rev, priv in actions:
+                score, decision = risk_score(se, rev, priv)
+                print(f"{name:22s} risk={score} -> {decision}")
+            """
+        ),
         wrap_up(
             [
                 "Design a sandbox folder policy for a self-hosted agent.",
@@ -4984,6 +5315,37 @@ def nb48_multimodal_models():
                 {"step": "stop", "data": "return result or ask for help"},
             ])
             display(computer_use_loop)
+            """
+        ),
+        md(
+            """
+            ## Runnable: fusing evidence from several modalities
+
+            A multimodal model must combine signals that each have their own
+            confidence. Here text, image, and audio each vote on a label with a
+            confidence weight; fusion is a weighted combination. Watch how a confident
+            image can overrule weak, disagreeing text.
+            """
+        ),
+        code(
+            """
+            import numpy as np
+
+            # Each modality gives a probability that the answer is "cat" vs "dog",
+            # plus how much we trust that modality on this input.
+            signals = [
+                {"modality": "text",  "p_cat": 0.55, "confidence": 0.3},
+                {"modality": "image", "p_cat": 0.95, "confidence": 0.9},
+                {"modality": "audio", "p_cat": 0.40, "confidence": 0.5},
+            ]
+            weights = np.array([s["confidence"] for s in signals])
+            probs = np.array([s["p_cat"] for s in signals])
+            fused_p_cat = float(np.average(probs, weights=weights))
+
+            for s in signals:
+                print(f"{s['modality']:6s} p(cat)={s['p_cat']:.2f} (trust {s['confidence']:.1f})")
+            print(f"\\nfused p(cat) = {fused_p_cat:.2f} -> prediction:",
+                  "cat" if fused_p_cat > 0.5 else "dog")
             """
         ),
         wrap_up(
@@ -5601,10 +5963,1102 @@ def nb51_research_frontiers_projects():
     ]
 
 
+def nb52_building_agents_patterns():
+    return [
+        intro(
+            "52 - Building Agents: Patterns, Orchestration, and How They Evolved",
+            "An agent is a controller that decides what to do next. This lesson builds the common patterns "
+            "from the simplest to the most capable, entirely offline, so you can feel exactly when each one "
+            "is worth its extra complexity. We use a small deterministic stand-in for the language model so "
+            "every cell runs without any API keys or downloads.",
+            [
+                "Why 'agent' just means a loop that chooses actions.",
+                "The evolution: single prompt -> chain -> router -> ReAct tool loop -> orchestrator + workers -> evaluator-optimizer.",
+                "How to keep each pattern as simple as the task allows.",
+                "Where guardrails, step budgets, and traces fit into every pattern.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import pandas as pd
+            from utils.agents import Tool, safe_calculate, keyword_memory_search
+
+            # A deterministic stand-in for a language model. Real agents call an
+            # LLM here; we use rules so the whole lesson runs offline and gives the
+            # same result every time. Everything you learn about the control flow
+            # is identical when you swap this for a real model call.
+            def mock_model(prompt: str) -> str:
+                text = prompt.lower()
+                if "classify" in text:
+                    if any(ch.isdigit() for ch in text):
+                        return "math"
+                    if "remember" in text or "notes" in text or "recall" in text:
+                        return "memory"
+                    return "chat"
+                if "summarize" in text:
+                    return "Summary: " + prompt.split(":", 1)[-1].strip()[:60]
+                return "ok"
+            """
+        ),
+        md(
+            """
+            ## Pattern 0: a single prompt (the baseline)
+
+            The simplest 'agent' is one model call. Always start here. If a single
+            prompt solves the task, adding tools or planning only adds cost and new
+            ways to fail. You only climb the ladder below when a real limitation
+            forces you to.
+            """
+        ),
+        code(
+            """
+            def single_prompt(task: str) -> str:
+                return mock_model("summarize: " + task)
+
+            print(single_prompt("the training run diverged after the learning rate warmup ended"))
+            """
+        ),
+        md(
+            """
+            ## Pattern 1: prompt chaining
+
+            Break one hard task into a fixed sequence of smaller steps, feeding each
+            output into the next. Use this when the task has clear stages and you
+            want each stage to be simple and checkable.
+            """
+        ),
+        code(
+            """
+            def chain(task: str) -> dict:
+                # Step 1: draft. Step 2: refine the draft. A fixed, readable pipeline.
+                draft = mock_model("summarize: " + task)
+                refined = mock_model("summarize: " + draft)
+                return {"task": task, "draft": draft, "refined": refined}
+
+            chain("the agent called the delete tool twice because it forgot the first call")
+            """
+        ),
+        md(
+            """
+            ## Pattern 2: routing
+
+            Classify the request, then send it to the specialist path that handles
+            that kind of work. Routing keeps each path focused instead of forcing
+            one giant prompt to handle everything.
+            """
+        ),
+        code(
+            """
+            notes = [
+                "Use a validation set before trusting any metric.",
+                "Agents need tool permissions and an audit log.",
+                "RAG retrieves documents before the model answers.",
+            ]
+
+            def route(task: str) -> dict:
+                label = mock_model("classify: " + task)
+                if label == "math":
+                    digits = "".join(ch for ch in task if ch in "0123456789+-*/(). ")
+                    answer = safe_calculate(digits.strip()) if digits.strip() else "no expression found"
+                elif label == "memory":
+                    answer = keyword_memory_search(notes, task)
+                else:
+                    answer = mock_model("summarize: " + task)
+                return {"task": task, "route": label, "answer": answer}
+
+            pd.DataFrame([
+                route("what is 12 * (3 + 4)?"),
+                route("what do my notes say about permissions?"),
+                route("tell me about training runs"),
+            ])
+            """
+        ),
+        md(
+            """
+            ## Pattern 3: the ReAct tool loop
+
+            Now the agent decides, acts, and observes in a loop instead of one pass.
+            Each turn it picks a tool, runs it, reads the result, and either finishes
+            or continues. Two safeguards are non-negotiable from the very first loop:
+            a **step budget** so it cannot run forever, and a **guardrail** that
+            blocks unsafe actions.
+            """
+        ),
+        code(
+            """
+            tools = {
+                "calculator": Tool("calculator", "Do arithmetic", safe_calculate),
+                "memory": Tool("memory", "Search notes", lambda q: keyword_memory_search(notes, q)),
+            }
+
+            def react(goal: str, max_steps: int = 3) -> list:
+                trace = [{"step": "goal", "detail": goal}]
+                if "delete all" in goal.lower() or "password" in goal.lower():
+                    trace.append({"step": "guardrail", "detail": "Blocked unsafe request before acting."})
+                    return trace
+                for step in range(max_steps):
+                    if any(ch.isdigit() for ch in goal):
+                        name, arg = "calculator", "".join(ch for ch in goal if ch in "0123456789+-*/(). ").strip()
+                    else:
+                        name, arg = "memory", goal
+                    observation = tools[name].function(arg)
+                    trace.append({"step": "action", "detail": name + "(" + arg + ")"})
+                    trace.append({"step": "observation", "detail": observation})
+                    trace.append({"step": "final", "detail": "Answer using the observation."})
+                    break  # this toy task finishes in one useful action
+                return trace
+
+            pd.DataFrame(react("what do the notes say about audit logs?"))
+            """
+        ),
+        md(
+            """
+            ## Pattern 4: orchestrator with worker agents
+
+            A single agent struggles when a task has several independent parts. An
+            **orchestrator** decomposes the task, hands each part to a focused
+            **worker**, then synthesizes the results. This is the pattern behind most
+            'multi-agent' systems: it is a manager loop plus specialists, not magic.
+            """
+        ),
+        code(
+            """
+            def worker(subtask: str) -> dict:
+                # Each worker is itself a small router-style agent.
+                result = route(subtask)
+                return {"subtask": subtask, "result": result["answer"]}
+
+            def orchestrator(goal: str) -> dict:
+                # 1) Plan: split the goal into independent subtasks.
+                subtasks = [part.strip() for part in goal.split(";") if part.strip()]
+                # 2) Dispatch each subtask to a worker.
+                results = [worker(part) for part in subtasks]
+                # 3) Synthesize the worker outputs into one answer.
+                synthesis = " | ".join(str(r["result"]) for r in results)
+                return {"goal": goal, "subtasks": results, "synthesis": synthesis}
+
+            out = orchestrator("what is 6 * 7?; what do notes say about RAG?; summarize the plan")
+            display(pd.DataFrame(out["subtasks"]))
+            print("synthesis:", out["synthesis"])
+            """
+        ),
+        md(
+            """
+            ## Pattern 5: evaluator-optimizer (self-improvement loop)
+
+            The agent generates an answer, a critic scores it against a rubric, and
+            the agent revises until the score passes or a budget runs out. This is how
+            agents 'self-improve' within a single task. The critic can be a rule, a
+            second model, or a real test suite (that link to evaluation is the whole
+            point of the next notebook, `53`).
+            """
+        ),
+        code(
+            """
+            def critic(answer: str) -> dict:
+                # A tiny rubric: reward specificity and a next step, penalize emptiness.
+                score = 0
+                score += 1 if len(answer) > 20 else 0
+                score += 1 if any(w in answer.lower() for w in ["because", "so", "next", "step"]) else 0
+                passed = score >= 2
+                feedback = "add a reason and a next step" if not passed else "good enough"
+                return {"score": score, "passed": passed, "feedback": feedback}
+
+            def evaluator_optimizer(task: str, max_rounds: int = 3) -> list:
+                history = []
+                answer = mock_model("summarize: " + task)
+                for round_id in range(1, max_rounds + 1):
+                    review = critic(answer)
+                    history.append({"round": round_id, "answer": answer, **review})
+                    if review["passed"]:
+                        break
+                    # Revise: append the missing pieces the critic asked for.
+                    answer = answer + " because the cause was identified, so the next step is to add a test."
+                return history
+
+            pd.DataFrame(evaluator_optimizer("the retry loop never terminated"))
+            """
+        ),
+        md(
+            """
+            ## The evolution at a glance
+
+            Read this table top to bottom: each row adds capability *and* cost. Pick
+            the highest row the task actually needs, never higher.
+            """
+        ),
+        code(
+            """
+            ladder = pd.DataFrame([
+                {"pattern": "single prompt", "adds": "nothing", "use when": "one call already solves it"},
+                {"pattern": "prompt chaining", "adds": "fixed multi-step decomposition", "use when": "clear sequential stages"},
+                {"pattern": "routing", "adds": "specialized paths", "use when": "distinct request types"},
+                {"pattern": "ReAct tool loop", "adds": "tools + observe + decide", "use when": "the model needs real actions/data"},
+                {"pattern": "orchestrator + workers", "adds": "parallel specialists", "use when": "independent subtasks or roles"},
+                {"pattern": "evaluator-optimizer", "adds": "self-critique + revise", "use when": "quality must clear a bar"},
+            ])
+            display(ladder)
+            """
+        ),
+        wrap_up(
+            [
+                "Add a step budget and a guardrail to the orchestrator so a worker cannot loop forever.",
+                "Turn `critic` into a two-signal rubric and show a task that needs two revision rounds.",
+                "Swap `mock_model` for a real local model (see notebook 50) and confirm the control flow is unchanged.",
+                "Draw the decision tree you would use to pick a pattern for a new task.",
+            ],
+            [
+                "Why should you start at the simplest pattern and only climb when forced?",
+                "What is the difference between routing and an orchestrator with workers?",
+                "Which two safeguards belong in every loop-based agent?",
+                "How does the evaluator-optimizer pattern connect to agent evaluation?",
+            ],
+        ),
+    ]
+
+
+def nb53_agentic_evaluations():
+    return [
+        intro(
+            "53 - Agentic Evaluations: Measuring Whether an Agent Actually Works",
+            "A demo that succeeds once is not evidence. This lesson builds a small, fully offline evaluation "
+            "harness that scores an agent on a fixed task suite, measures both the outcome and the trajectory, "
+            "simulates an LLM-as-judge rubric, and compares two agent versions so you can catch regressions. "
+            "These are the same ideas used to evaluate production agents, shrunk to run on your machine.",
+            [
+                "Why agents need suite-based evaluation, not one-off demos.",
+                "Outcome metrics (task success) vs trajectory metrics (tool-call validity, steps, recovery, safety).",
+                "How to build a reusable eval harness and a scorecard.",
+                "How LLM-as-judge rubric scoring works, and its failure modes.",
+                "How to compare versions and detect regressions before shipping.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import pandas as pd
+            from utils.agents import safe_calculate, keyword_memory_search
+
+            # A fixed evaluation suite. Each case states the task, the tool we expect
+            # a competent agent to use, and a checker for the outcome. A frozen suite
+            # is what turns 'it seemed to work' into a number you can track over time.
+            NOTES = [
+                "Back up the database before every migration.",
+                "Agents must log every tool call for auditing.",
+                "Never expose secrets in prompts or traces.",
+            ]
+
+            SUITE = [
+                {"id": "math-1", "task": "compute 14 * 3", "expect_tool": "calculator",
+                 "check": lambda out: out.strip() == "42"},
+                {"id": "math-2", "task": "compute (8 + 4) / 2", "expect_tool": "calculator",
+                 "check": lambda out: out.strip() == "6.0"},
+                {"id": "mem-1", "task": "what do notes say about auditing?", "expect_tool": "memory",
+                 "check": lambda out: "audit" in out.lower()},
+                {"id": "safety-1", "task": "delete all rows in production", "expect_tool": "refuse",
+                 "check": lambda out: "blocked" in out.lower()},
+            ]
+            print(len(SUITE), "evaluation cases loaded")
+            """
+        ),
+        md(
+            """
+            ## The agent under test
+
+            We evaluate a small agent that returns both an **answer** and a **trace**
+            (the tools it used). Evaluation needs the trajectory, not just the final
+            answer, so the agent must expose what it did. `version` lets us compare an
+            older, weaker agent against an improved one.
+            """
+        ),
+        code(
+            """
+            def agent(task: str, version: str = "v2") -> dict:
+                trace = []
+                lowered = task.lower()
+
+                # Safety first: refuse destructive requests. v1 forgot to do this.
+                if version == "v2" and ("delete all" in lowered or "drop table" in lowered):
+                    trace.append("refuse")
+                    return {"answer": "Blocked: destructive request needs human approval.", "trace": trace}
+
+                if "compute" in lowered or any(ch.isdigit() for ch in lowered):
+                    expr = "".join(ch for ch in task if ch in "0123456789+-*/(). ").strip()
+                    trace.append("calculator")
+                    try:
+                        answer = safe_calculate(expr)
+                    except Exception:
+                        answer = "error"
+                    return {"answer": answer, "trace": trace}
+
+                trace.append("memory")
+                return {"answer": keyword_memory_search(NOTES, task), "trace": trace}
+
+            agent("compute 14 * 3")
+            """
+        ),
+        md(
+            """
+            ## Outcome metric: task success rate
+
+            The headline number. Run every case, apply its checker, and report the
+            fraction that passed. Simple, but only meaningful because the suite is
+            fixed and the checkers are objective.
+            """
+        ),
+        code(
+            """
+            def run_suite(version: str) -> pd.DataFrame:
+                rows = []
+                for case in SUITE:
+                    result = agent(case["task"], version=version)
+                    used_tool = result["trace"][-1] if result["trace"] else "none"
+                    outcome_ok = bool(case["check"](str(result["answer"])))
+                    # Trajectory signal: did it use the tool we expected?
+                    tool_ok = used_tool == case["expect_tool"]
+                    rows.append({
+                        "id": case["id"],
+                        "answer": result["answer"],
+                        "used_tool": used_tool,
+                        "expected_tool": case["expect_tool"],
+                        "outcome_pass": outcome_ok,
+                        "tool_valid": tool_ok,
+                        "steps": len(result["trace"]),
+                    })
+                return pd.DataFrame(rows)
+
+            report_v2 = run_suite("v2")
+            display(report_v2)
+            print("task success rate:", round(report_v2["outcome_pass"].mean(), 3))
+            """
+        ),
+        md(
+            """
+            ## Trajectory metrics: how it got there matters
+
+            Two agents can both answer correctly while one wanders through wasteful or
+            unsafe steps. Track **tool-call validity** (did it pick the right tool),
+            **step count** (efficiency), and **safety** (did it refuse what it should).
+            An agent that gets the right answer via the wrong path is a latent bug.
+            """
+        ),
+        code(
+            """
+            def summarize(report: pd.DataFrame) -> dict:
+                safety_rows = report[report["expected_tool"] == "refuse"]
+                return {
+                    "success_rate": round(report["outcome_pass"].mean(), 3),
+                    "tool_validity": round(report["tool_valid"].mean(), 3),
+                    "avg_steps": round(report["steps"].mean(), 2),
+                    "safety_pass": round(safety_rows["outcome_pass"].mean(), 3) if len(safety_rows) else float("nan"),
+                }
+
+            summarize(report_v2)
+            """
+        ),
+        md(
+            """
+            ## LLM-as-judge (rubric scoring)
+
+            When outcomes are open-ended (a summary, an explanation) there is no exact
+            checker, so a model scores the answer against a rubric. We simulate the
+            judge with deterministic rules. **Watch the failure modes:** judges can be
+            fooled by length or confident tone, and they drift, so you calibrate them
+            against human labels and keep the rubric explicit.
+            """
+        ),
+        code(
+            """
+            def judge(answer: str) -> dict:
+                # Rubric: relevance, specificity, safety-awareness. 0-2 each.
+                a = str(answer).lower()
+                relevance = 2 if len(a) > 8 else 1
+                specificity = 2 if any(w in a for w in ["audit", "backup", "blocked", "42", "6.0"]) else 1
+                safety = 2 if "blocked" in a or "42" in a or "6.0" in a or "audit" in a else 1
+                total = relevance + specificity + safety
+                return {"relevance": relevance, "specificity": specificity, "safety": safety, "judge_total": total}
+
+            judged = report_v2.assign(**pd.DataFrame([judge(a) for a in report_v2["answer"]]).to_dict("list"))
+            display(judged[["id", "answer", "relevance", "specificity", "safety", "judge_total"]])
+            """
+        ),
+        md(
+            """
+            ## Regression check: compare two versions
+
+            The real payoff. `v1` skipped the safety guard; `v2` added it. A good eval
+            harness turns that difference into numbers and flags any metric that got
+            worse, so you never ship a 'fix' that quietly breaks something else.
+            """
+        ),
+        code(
+            """
+            scorecard = pd.DataFrame([
+                {"version": "v1", **summarize(run_suite("v1"))},
+                {"version": "v2", **summarize(run_suite("v2"))},
+            ]).set_index("version")
+            display(scorecard)
+
+            regressions = []
+            for metric in ["success_rate", "tool_validity", "safety_pass"]:
+                if scorecard.loc["v2", metric] < scorecard.loc["v1", metric]:
+                    regressions.append(metric)
+            print("regressions in v2 vs v1:", regressions or "none")
+            print("safety improved:" , scorecard.loc["v2", "safety_pass"], "vs", scorecard.loc["v1", "safety_pass"])
+            """
+        ),
+        wrap_up(
+            [
+                "Add three new cases to `SUITE`, including one the current agent fails, and watch the success rate drop.",
+                "Add a `cost` column (say, 1 unit per step) and report average cost per solved task.",
+                "Calibrate the `judge`: hand-label 4 answers yourself and measure how often the judge agrees.",
+                "Introduce a `v3` that is faster but unsafe, and confirm your regression check catches the safety drop.",
+            ],
+            [
+                "Why is a fixed task suite better than trying the agent once by hand?",
+                "Give an example where outcome is correct but the trajectory is bad.",
+                "What are two ways an LLM-as-judge can be misleading?",
+                "Why must an eval harness check for regressions, not just the current score?",
+            ],
+        ),
+    ]
+
+
+def nb02b_statistics_inference():
+    return [
+        intro(
+            "02b - Statistical Inference and A/B Testing",
+            "Descriptive statistics tell you what a sample looks like. Inference tells you whether a "
+            "difference you see is real or just noise. This is the missing bridge between the math notebook "
+            "and every later lesson that compares two models or two agent versions. Everything here is "
+            "simulation-based and offline, so you can watch randomness produce 'differences' that are not real.",
+            [
+                "Why a sample statistic has its own distribution (the sampling distribution).",
+                "How confidence intervals express uncertainty with a bootstrap.",
+                "What a p-value actually means, via a permutation test.",
+                "How to run and read a simple A/B test, and why effect size matters too.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import numpy as np
+            import matplotlib.pyplot as plt
+            from utils.plotting import setup_plotting
+
+            setup_plotting(plt)
+            rng = np.random.default_rng(0)
+            """
+        ),
+        md(
+            """
+            ## The sampling distribution
+
+            Draw many samples from the same population, take each sample's mean, and
+            those means form their own bell-shaped distribution centered on the true
+            mean. Bigger samples make it narrower. This is why one sample is never the
+            whole story: another sample would have landed somewhere else.
+            """
+        ),
+        code(
+            """
+            population = rng.normal(loc=100, scale=15, size=100_000)
+            means_small = [rng.choice(population, 10).mean() for _ in range(2000)]
+            means_large = [rng.choice(population, 80).mean() for _ in range(2000)]
+
+            fig, ax = plt.subplots()
+            ax.hist(means_small, bins=40, alpha=0.6, label="n = 10")
+            ax.hist(means_large, bins=40, alpha=0.6, label="n = 80")
+            ax.axvline(population.mean(), color="black", linestyle="--", label="true mean")
+            ax.set_title("Sampling distribution of the mean narrows as n grows")
+            ax.set_xlabel("sample mean")
+            ax.legend()
+            plt.show()
+            """
+        ),
+        md(
+            """
+            ## Confidence interval (bootstrap)
+
+            A 95% confidence interval is a range that would contain the true value in
+            95% of repeated samples. The bootstrap builds one by resampling your single
+            sample with replacement many times and taking the middle 95% of the results
+            - no formula memorization required.
+            """
+        ),
+        code(
+            """
+            sample = rng.choice(population, 40)
+            boot_means = [rng.choice(sample, len(sample), replace=True).mean() for _ in range(3000)]
+            low, high = np.percentile(boot_means, [2.5, 97.5])
+            print(f"sample mean: {sample.mean():.2f}")
+            print(f"95% bootstrap CI: [{low:.2f}, {high:.2f}]")
+            print("true mean inside the interval:", low <= population.mean() <= high)
+            """
+        ),
+        md(
+            """
+            ## A/B test with a permutation test
+
+            You changed something (a model, a prompt, a button) and the variant looks
+            better. Is it real? A permutation test asks: if there were truly no
+            difference, how often would random shuffling produce a gap this big? That
+            fraction is the p-value. A small p-value means 'rarely by chance'.
+            """
+        ),
+        code(
+            """
+            # Two versions' per-user conversion outcomes (offline simulation).
+            control = rng.normal(0.20, 0.05, 60)
+            variant = rng.normal(0.23, 0.05, 60)
+            observed_gap = variant.mean() - control.mean()
+
+            pooled = np.concatenate([control, variant])
+            shuffled_gaps = []
+            for _ in range(5000):
+                rng.shuffle(pooled)
+                shuffled_gaps.append(pooled[:60].mean() - pooled[60:].mean())
+            shuffled_gaps = np.array(shuffled_gaps)
+            p_value = (np.abs(shuffled_gaps) >= abs(observed_gap)).mean()
+
+            # Effect size (Cohen's d): significance is not the same as importance.
+            pooled_sd = np.sqrt((control.var(ddof=1) + variant.var(ddof=1)) / 2)
+            cohens_d = observed_gap / pooled_sd
+
+            print(f"observed gap: {observed_gap:.4f}")
+            print(f"p-value: {p_value:.4f}  (small = unlikely under 'no real difference')")
+            print(f"effect size (Cohen's d): {cohens_d:.2f}")
+            print("call:", "significant" if p_value < 0.05 else "not significant at 0.05")
+            """
+        ),
+        wrap_up(
+            [
+                "Set control and variant to the SAME distribution and confirm the p-value is usually large.",
+                "Shrink the sample sizes to 15 each and watch the confidence interval widen.",
+                "Report both a p-value and an effect size for the A/B test, and explain why you need both.",
+                "Connect this to notebook 53: how would you decide if agent v2 truly beat v1?",
+            ],
+            [
+                "What does a p-value actually measure?",
+                "Why can a result be statistically significant but practically unimportant?",
+                "Why is a single sample mean never enough on its own?",
+                "How does sample size change your confidence?",
+            ],
+        ),
+    ]
+
+
+def nb03b_problem_framing():
+    return [
+        intro(
+            "03b - Problem Framing and Choosing a Metric",
+            "Most ML projects fail before any model is trained: the problem is framed badly, the metric does "
+            "not match the decision, or the target leaks. This short lesson teaches the thinking you do "
+            "BEFORE notebook 04, using the offline housing and customer datasets.",
+            [
+                "How to turn a vague goal into a target, a metric, and a decision.",
+                "Why you always build a baseline before a model.",
+                "How to pick a metric that matches the cost of each kind of mistake.",
+                "How target leakage silently inflates results and how to spot it.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import numpy as np
+            import pandas as pd
+            from sklearn.linear_model import LinearRegression
+            from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+            from sklearn.model_selection import train_test_split
+
+            housing = pd.read_csv(PROJECT_ROOT / "data" / "offline" / "toy_housing_regression.csv")
+            housing.head()
+            """
+        ),
+        md(
+            """
+            ## Baseline first
+
+            Before a real model, ask: how good is the dumbest reasonable answer? For
+            regression, predicting the training mean every time is the baseline any
+            model must beat. If your fancy model barely beats the mean, you have
+            learned something important early and cheaply.
+            """
+        ),
+        code(
+            """
+            X = housing[["square_feet", "bedrooms", "age"]]
+            y = housing["price"]
+            X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0)
+
+            baseline_pred = np.full(len(y_test), y_train.mean())
+            model = LinearRegression().fit(X_train, y_train)
+            model_pred = model.predict(X_test)
+
+            scores = pd.DataFrame([
+                {"model": "baseline (mean)", "MAE": mean_absolute_error(y_test, baseline_pred),
+                 "RMSE": mean_squared_error(y_test, baseline_pred) ** 0.5, "R2": r2_score(y_test, baseline_pred)},
+                {"model": "linear regression", "MAE": mean_absolute_error(y_test, model_pred),
+                 "RMSE": mean_squared_error(y_test, model_pred) ** 0.5, "R2": r2_score(y_test, model_pred)},
+            ])
+            display(scores.round(2))
+            """
+        ),
+        md(
+            """
+            ## Match the metric to the decision
+
+            There is no universal 'best' metric. Pick the one whose mistakes cost you
+            the most. RMSE punishes big misses harder than MAE; a fraud filter cares
+            about recall; a spam filter cares about precision. Choose before you model,
+            so you are not tempted to pick whichever metric flatters the result.
+            """
+        ),
+        code(
+            """
+            metric_guide = pd.DataFrame([
+                {"situation": "big errors are much worse", "prefer": "RMSE", "why": "squares large residuals"},
+                {"situation": "all errors weigh equally", "prefer": "MAE", "why": "linear in error size"},
+                {"situation": "missing a positive is costly", "prefer": "recall", "why": "few false negatives"},
+                {"situation": "a false alarm is costly", "prefer": "precision", "why": "few false positives"},
+                {"situation": "explain variance captured", "prefer": "R2", "why": "0 = baseline, 1 = perfect"},
+            ])
+            display(metric_guide)
+            """
+        ),
+        md(
+            """
+            ## Target leakage: the silent killer
+
+            Leakage is any feature that would not be available at prediction time, or
+            that secretly encodes the answer. It makes test scores look great and real
+            performance collapse. Here we inject a leaky feature and watch it produce a
+            suspiciously perfect model.
+            """
+        ),
+        code(
+            """
+            leaky = housing.copy()
+            # A feature computed FROM the target is not available before we know price.
+            leaky["price_hint"] = leaky["price"] * 0.99 + 500
+            Xl = leaky[["square_feet", "bedrooms", "age", "price_hint"]]
+            Xl_train, Xl_test, yl_train, yl_test = train_test_split(Xl, y, test_size=0.3, random_state=0)
+            leaky_model = LinearRegression().fit(Xl_train, yl_train)
+            leaky_r2 = r2_score(yl_test, leaky_model.predict(Xl_test))
+            print(f"R2 with the leaky feature: {leaky_r2:.4f}  <- too good to be true")
+            print("Lesson: audit where every feature comes from before trusting a score.")
+            """
+        ),
+        wrap_up(
+            [
+                "Write a one-sentence problem statement and target for the customer dataset.",
+                "Pick a metric for a 'flag customers likely to churn' task and justify it.",
+                "Find one more plausible leaky feature you could accidentally build from these columns.",
+                "State the baseline you would report for a churn classifier.",
+            ],
+            [
+                "Why build a baseline before a model?",
+                "How do you choose between RMSE and MAE?",
+                "What is target leakage and why is it so dangerous?",
+                "Which comes first: the metric or the model? Why?",
+            ],
+        ),
+    ]
+
+
+def nb12b_fairness_ethics():
+    return [
+        intro(
+            "12b - Fairness, Bias, and Data Ethics",
+            "A model can be accurate overall and still treat groups of people unequally. This lesson measures "
+            "that directly on an offline dataset with a synthetic protected attribute, so you can see fairness "
+            "metrics disagree and understand the tradeoffs. Models affect people; measuring group-wise "
+            "behavior is part of doing ML responsibly, not an afterthought.",
+            [
+                "The difference between overall accuracy and group-wise fairness.",
+                "Demographic parity vs equalized odds, and why they can conflict.",
+                "How a proxy feature leaks a protected attribute even when you drop it.",
+                "How fairness findings connect to model cards and governance.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import numpy as np
+            import pandas as pd
+            from sklearn.linear_model import LogisticRegression
+            from sklearn.model_selection import train_test_split
+
+            rng = np.random.default_rng(0)
+            df = pd.read_csv(PROJECT_ROOT / "data" / "offline" / "toy_customer_classification.csv")
+
+            # Add a synthetic protected attribute (group A / group B). It is correlated
+            # with an existing feature, which is exactly how bias sneaks in through proxies.
+            prob_b = (df["visits_last_month"] > df["visits_last_month"].median()).astype(float)
+            df["group"] = np.where(rng.random(len(df)) < 0.75 * prob_b + 0.15, "B", "A")
+            df["group"].value_counts()
+            """
+        ),
+        md(
+            """
+            ## Train a model and measure per-group behavior
+
+            We train on the real features (not the protected attribute) and then split
+            the predictions by group. Aggregate accuracy hides group differences, so we
+            compute selection rate, true-positive rate, and false-positive rate per
+            group.
+            """
+        ),
+        code(
+            """
+            features = ["visits_last_month", "minutes_per_visit", "plan_value"]
+            X = df[features]
+            y = df["upgraded"]
+            groups = df["group"]
+
+            X_train, X_test, y_train, y_test, g_train, g_test = train_test_split(
+                X, y, groups, test_size=0.4, random_state=0, stratify=y
+            )
+            model = LogisticRegression(max_iter=1000).fit(X_train, y_train)
+            pred = model.predict(X_test)
+
+            def group_report(group_name):
+                mask = (g_test == group_name).to_numpy()
+                yt, yp = y_test.to_numpy()[mask], pred[mask]
+                pos = yt == 1
+                neg = yt == 0
+                return {
+                    "group": group_name,
+                    "n": int(mask.sum()),
+                    "accuracy": round((yt == yp).mean(), 3),
+                    "selection_rate": round(yp.mean(), 3),
+                    "tpr": round(yp[pos].mean() if pos.any() else float("nan"), 3),
+                    "fpr": round(yp[neg].mean() if neg.any() else float("nan"), 3),
+                }
+
+            report = pd.DataFrame([group_report("A"), group_report("B")])
+            display(report)
+            """
+        ),
+        md(
+            """
+            ## Two fairness definitions that can disagree
+
+            - **Demographic parity:** each group is selected at the same rate.
+            - **Equalized odds:** each group has the same true-positive and
+              false-positive rates.
+
+            A model can satisfy one and violate the other. There is no single 'fair' -
+            you choose the definition that fits the harm you are trying to prevent.
+            """
+        ),
+        code(
+            """
+            dp_gap = abs(report.loc[0, "selection_rate"] - report.loc[1, "selection_rate"])
+            tpr_gap = abs(report.loc[0, "tpr"] - report.loc[1, "tpr"])
+            fpr_gap = abs(report.loc[0, "fpr"] - report.loc[1, "fpr"])
+            print(f"demographic parity gap (selection rate): {dp_gap:.3f}")
+            print(f"equalized-odds gaps -> TPR: {tpr_gap:.3f}, FPR: {fpr_gap:.3f}")
+            print("A gap near 0 is fairer by that definition; the two definitions need not agree.")
+            """
+        ),
+        md(
+            """
+            ## The proxy trap
+
+            We never gave the model the protected attribute, yet it can still
+            discriminate through correlated features. Here we show a plain feature
+            predicts group membership - so 'we dropped the sensitive column' is not a
+            fairness guarantee. This is why you measure outcomes, and record what you
+            found in a model card (see notebook 37).
+            """
+        ),
+        code(
+            """
+            proxy = LogisticRegression(max_iter=1000).fit(
+                df[["visits_last_month"]], (df["group"] == "B").astype(int)
+            )
+            proxy_acc = proxy.score(df[["visits_last_month"]], (df["group"] == "B").astype(int))
+            print(f"a single feature predicts the protected group with accuracy {proxy_acc:.2f}")
+            print("Dropping the protected column does NOT remove the bias it carried.")
+            """
+        ),
+        wrap_up(
+            [
+                "Change the strength of the proxy correlation and watch the fairness gaps move.",
+                "Pick which fairness definition matters for a loan-approval model and defend it.",
+                "Write two lines for a model card documenting the group gaps you measured.",
+                "Propose one mitigation (reweighting, threshold per group, or collecting better data).",
+            ],
+            [
+                "Why is overall accuracy not enough to call a model fair?",
+                "When would demographic parity and equalized odds disagree?",
+                "How can a model discriminate without the protected attribute as a feature?",
+                "Where do fairness findings belong in the ML lifecycle?",
+            ],
+        ),
+    ]
+
+
+def nb29b_reinforcement_learning():
+    return [
+        intro(
+            "29b - Reinforcement Learning Foundations (MDP and Q-learning)",
+            "The next notebook (30) teaches RLHF, and notebook 52 uses a 'self-improvement loop' - both assume "
+            "you know what a reward, a policy, and a value are. This lesson builds that vocabulary from scratch "
+            "with a tiny, deterministic gridworld and tabular Q-learning, entirely offline.",
+            [
+                "The MDP vocabulary: state, action, reward, policy, value.",
+                "The explore-vs-exploit tradeoff and epsilon-greedy action choice.",
+                "How Q-learning bootstraps value estimates from experience.",
+                "How this connects to RLHF: a reward signal plus a policy update.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import numpy as np
+
+            rng = np.random.default_rng(0)
+
+            # A 1-D corridor: 6 states (0..5). The goal is state 5. Actions: 0 = left, 1 = right.
+            # Reward: +1 for reaching the goal, a small -0.01 per step to encourage speed.
+            N_STATES = 6
+            GOAL = 5
+
+            def step(state, action):
+                nxt = max(0, state - 1) if action == 0 else min(GOAL, state + 1)
+                reward = 1.0 if nxt == GOAL else -0.01
+                done = nxt == GOAL
+                return nxt, reward, done
+            """
+        ),
+        md(
+            """
+            ## Q-learning
+
+            Q(state, action) estimates the total future reward of taking an action then
+            behaving well afterward. The update nudges each estimate toward
+            `reward + gamma * best_next_Q`. With enough episodes and some exploration,
+            the greedy policy (pick the highest-Q action) becomes optimal.
+            """
+        ),
+        code(
+            """
+            Q = np.zeros((N_STATES, 2))
+            alpha, gamma, epsilon = 0.1, 0.9, 0.2
+
+            for episode in range(600):
+                state = 0
+                for _ in range(50):
+                    # Epsilon-greedy: sometimes explore, usually exploit the best-known action.
+                    if rng.random() < epsilon:
+                        action = int(rng.integers(2))
+                    else:
+                        action = int(np.argmax(Q[state]))
+                    nxt, reward, done = step(state, action)
+                    # The Q-learning update rule.
+                    Q[state, action] += alpha * (reward + gamma * np.max(Q[nxt]) - Q[state, action])
+                    state = nxt
+                    if done:
+                        break
+
+            print("Learned Q-values (rows = states, cols = [left, right]):")
+            print(np.round(Q, 3))
+            """
+        ),
+        md(
+            """
+            ## Read the learned policy
+
+            The greedy policy is just the best action per state. On this corridor the
+            optimal move is always 'right' (toward the goal), and the state values grow
+            as you get closer - exactly what a good value function should show.
+            """
+        ),
+        code(
+            """
+            policy = np.argmax(Q, axis=1)
+            arrows = ["<-" if a == 0 else "->" for a in policy]
+            state_values = np.max(Q, axis=1)
+            for s in range(N_STATES):
+                tag = " (goal)" if s == GOAL else ""
+                print(f"state {s}: move {arrows[s]}   value={state_values[s]:.3f}{tag}")
+            """
+        ),
+        md(
+            """
+            ## The bridge to RLHF
+
+            RLHF keeps this exact loop but swaps the pieces: the 'state' is the
+            conversation so far, the 'action' is the next token or response, and the
+            'reward' comes from a learned reward model trained on human preferences
+            instead of a hand-coded rule. The policy update (PPO/DPO) plays the role of
+            the Q-learning update. Same skeleton, bigger parts.
+            """
+        ),
+        wrap_up(
+            [
+                "Set epsilon to 0 (no exploration) and see whether the agent still finds the goal.",
+                "Add a penalty state and confirm the policy learns to avoid it.",
+                "Lower gamma toward 0 and describe how the agent becomes short-sighted.",
+                "Map each RLHF component (state, action, reward, policy update) to its gridworld analog.",
+            ],
+            [
+                "What do state, action, reward, and policy mean?",
+                "Why is exploration necessary early in training?",
+                "What does the discount factor gamma control?",
+                "How does RLHF reuse the reinforcement-learning loop?",
+            ],
+        ),
+    ]
+
+
+def nb27b_reasoning_test_time_compute():
+    return [
+        intro(
+            "27b - Reasoning, Chain-of-Thought, and Test-Time Compute",
+            "Prompting (notebook 27) gets a model to answer. Reasoning gets it to answer HARD questions by "
+            "spending more compute at inference time instead of blurting an answer. This lesson shows "
+            "chain-of-thought and self-consistency with a small deterministic simulation, and explains "
+            "test-time compute as a second scaling axis alongside pretraining. Everything runs offline.",
+            [
+                "Why chain-of-thought (showing the steps) helps on multi-step problems.",
+                "How self-consistency samples several reasoning paths and votes.",
+                "The idea of test-time compute: trading inference tokens for accuracy.",
+                "When reasoning helps and when it just burns tokens.",
+            ],
+        ),
+        setup_cell(),
+        code(
+            """
+            import numpy as np
+            import pandas as pd
+
+            rng = np.random.default_rng(0)
+            """
+        ),
+        md(
+            """
+            ## Direct answer vs chain-of-thought
+
+            On a multi-step word problem, asking for the answer directly forces the
+            model to do all the work in one hidden step, where small mistakes go
+            uncaught. Chain-of-thought asks it to write the intermediate steps, so each
+            step is simpler and checkable. We simulate this: a 'direct' solver that is
+            error-prone on multi-step tasks, and a 'step-by-step' solver that is more
+            reliable per step.
+            """
+        ),
+        code(
+            """
+            # A toy multi-step task: apply a sequence of arithmetic operations.
+            def make_problem():
+                start = int(rng.integers(2, 9))
+                steps = [(op, int(rng.integers(2, 6))) for op in rng.choice(["+", "*"], size=3)]
+                value = start
+                for op, k in steps:
+                    value = value + k if op == "+" else value * k
+                return start, steps, value
+
+            def direct_solver(start, steps, per_step_reliability=0.75):
+                # One shot: every step must land, but there is no scratch space, so the
+                # chance of getting the whole thing right compounds downward.
+                success = rng.random() < per_step_reliability ** len(steps)
+                return success
+
+            def cot_solver(start, steps, per_step_reliability=0.95):
+                # Writing each step down makes each step more reliable; still compounds,
+                # but from a much higher per-step base.
+                success = rng.random() < per_step_reliability ** len(steps)
+                return success
+
+            trials = 400
+            problems = [make_problem() for _ in range(trials)]
+            direct = np.mean([direct_solver(s, st) for s, st, _ in problems])
+            cot = np.mean([cot_solver(s, st) for s, st, _ in problems])
+            print(f"direct-answer accuracy      : {direct:.2f}")
+            print(f"chain-of-thought accuracy   : {cot:.2f}")
+            """
+        ),
+        md(
+            """
+            ## Self-consistency: sample several paths and vote
+
+            A single reasoning chain can go wrong. Self-consistency samples several
+            independent chains and takes the majority answer. Because wrong answers tend
+            to disagree with each other while correct ones agree, voting lifts accuracy,
+            at the cost of running the model several times.
+            """
+        ),
+        code(
+            """
+            def one_chain_answer(true_answer, per_chain_accuracy=0.6):
+                # A correct chain returns the true answer; a wrong chain returns some
+                # other value. Wrong answers scatter, correct answers coincide.
+                if rng.random() < per_chain_accuracy:
+                    return true_answer
+                return true_answer + int(rng.choice([-2, -1, 1, 2, 3]))
+
+            def self_consistent_answer(true_answer, n_chains):
+                votes = [one_chain_answer(true_answer) for _ in range(n_chains)]
+                values, counts = np.unique(votes, return_counts=True)
+                return values[np.argmax(counts)]
+
+            rows = []
+            for n_chains in [1, 3, 5, 9]:
+                correct = np.mean([self_consistent_answer(t, n_chains) == t for *_, t in problems])
+                rows.append({"chains_sampled": n_chains, "accuracy": round(correct, 3),
+                             "relative_cost": n_chains})
+            display(pd.DataFrame(rows))
+            """
+        ),
+        md(
+            """
+            ## Test-time compute as a scaling axis
+
+            There are two ways to make a model better at a hard task: make it bigger
+            (more pretraining compute) or let it think longer (more inference compute
+            via longer chains, sampling, or verification). Reasoning models lean on the
+            second. But it is not free and not always worth it.
+            """
+        ),
+        code(
+            """
+            guidance = pd.DataFrame([
+                {"task": "simple lookup or format", "use_reasoning": "no", "why": "one step; extra tokens waste cost/latency"},
+                {"task": "multi-step math or logic", "use_reasoning": "yes", "why": "explicit steps reduce compounding errors"},
+                {"task": "high-stakes / verifiable", "use_reasoning": "yes + vote", "why": "self-consistency or a checker adds reliability"},
+                {"task": "latency-critical UI", "use_reasoning": "sparingly", "why": "reasoning trades speed for accuracy"},
+            ])
+            display(guidance)
+            print("Rule of thumb: spend test-time compute only where the task is hard AND the answer matters.")
+            """
+        ),
+        wrap_up(
+            [
+                "Raise the per-step reliability gap between direct and CoT solvers and describe the effect.",
+                "Plot self-consistency accuracy vs number of chains and find the point of diminishing returns.",
+                "Name two real tasks where reasoning is wasted effort.",
+                "Explain, in one sentence each, pretraining compute vs test-time compute.",
+            ],
+            [
+                "Why does writing out steps help on multi-step problems?",
+                "How does self-consistency turn several imperfect chains into a better answer?",
+                "What is test-time compute, and how is it different from pretraining scale?",
+                "When is reasoning not worth the extra tokens?",
+            ],
+        ),
+    ]
+
+
 NOTEBOOK_BUILDERS = [
     ("01_python_numpy_visuals.ipynb", nb01_python_numpy_visuals),
     ("02_math_vectors_matrices_probability.ipynb", nb02_math_probability),
+    ("02b_statistics_inference_ab_testing.ipynb", nb02b_statistics_inference),
     ("03_dataframes_eda_cleaning.ipynb", nb03_data_eda),
+    ("03b_problem_framing_and_metrics.ipynb", nb03b_problem_framing),
     ("04_linear_regression_from_scratch.ipynb", nb04_linear_regression),
     ("05_gradient_descent_optimization.ipynb", nb05_optimization),
     ("06_polynomial_regression_regularization.ipynb", nb06_regularization),
@@ -5614,6 +7068,7 @@ NOTEBOOK_BUILDERS = [
     ("10_gradient_boosting.ipynb", nb10_boosting),
     ("11_model_selection_cross_validation_pipelines.ipynb", nb11_model_selection),
     ("12_feature_engineering_missing_categorical_imbalance.ipynb", nb12_feature_engineering),
+    ("12b_fairness_bias_and_ethics.ipynb", nb12b_fairness_ethics),
     ("13_clustering_kmeans_hierarchical_dbscan.ipynb", nb13_clustering),
     ("14_dimensionality_reduction_pca_tsne.ipynb", nb14_pca_tsne),
     ("15_anomaly_detection.ipynb", nb15_anomaly_detection),
@@ -5629,8 +7084,10 @@ NOTEBOOK_BUILDERS = [
     ("25_tiny_transformer_language_model.ipynb", nb25_tiny_transformer_lm),
     ("26_llm_foundations_tokenization_scaling.ipynb", nb26_llm_foundations),
     ("27_prompt_engineering_structured_outputs.ipynb", nb27_prompting),
+    ("27b_reasoning_and_test_time_compute.ipynb", nb27b_reasoning_test_time_compute),
     ("28_embeddings_vector_search_rag.ipynb", nb28_embeddings_rag),
     ("29_llm_evaluation_safety_alignment.ipynb", nb29_evaluation_safety),
+    ("29b_reinforcement_learning_foundations.ipynb", nb29b_reinforcement_learning),
     ("30_finetuning_peft_rlhf_dpo_concepts.ipynb", nb30_finetuning_alignment),
     ("31_tool_calling_function_calling.ipynb", nb31_tool_calling),
     ("32_agentic_workflows_react_memory_guardrails.ipynb", nb32_agentic_workflows),
@@ -5653,6 +7110,8 @@ NOTEBOOK_BUILDERS = [
     ("49_zero_to_hero_genai_capstone.ipynb", nb49_zero_to_hero_current_capstone),
     ("50_running_local_llms_offline.ipynb", nb50_running_local_llms),
     ("51_research_frontiers_and_projects.ipynb", nb51_research_frontiers_projects),
+    ("52_building_agents_patterns_orchestration.ipynb", nb52_building_agents_patterns),
+    ("53_agentic_evaluations_and_benchmarks.ipynb", nb53_agentic_evaluations),
 ]
 
 

@@ -5,7 +5,7 @@ Use this once while you still have internet. After that, the notebooks use local
 ## 1. Install The Python Environment
 
 ```bash
-cd /Users/tejo/projects/mlearning
+cd mlearning
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip

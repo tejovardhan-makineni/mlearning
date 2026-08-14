@@ -11,3 +11,6 @@ __pycache__/
 .ruff_cache/
 
 .DS_Store
+
+# Learner scratch space (see HOMEWORK.md)
+my_homework/

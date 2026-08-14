@@ -1,33 +1,46 @@
 # A-to-Z Machine Learning, LLM, and Agentic AI Curriculum
 
-This project is a hands-on notebook curriculum for learning machine learning from foundations through modern LLM, generative media, local LLMs, research projects, and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
+[![CI](https://github.com/tejovardhan-makineni/mlearning/actions/workflows/ci.yml/badge.svg)](https://github.com/tejovardhan-makineni/mlearning/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 
-## Setup
+A hands-on notebook curriculum for learning machine learning from foundations through modern LLMs, generative media, local LLMs, research projects, and agentic AI systems. It is intentionally split into many focused notebooks so each topic has room for explanation, visuals, exercises, and review questions.
+
+Every lesson is **offline-friendly**: it uses small local datasets and lightweight simulations, so nothing requires a paid API or a large download. You can run the entire course on a laptop.
+
+## Quick start
 
 ```bash
-cd /Users/tejo/projects/mlearning
+git clone https://github.com/tejovardhan-makineni/mlearning.git
+cd mlearning
+
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python scripts/prepare_offline_assets.py
+
+python scripts/prepare_offline_assets.py   # generates local datasets under data/offline/
 jupyter lab
 ```
 
-If you prefer to use the already-installed user Python packages on this machine, you can also run:
+Then open the `notebooks/` folder and start with `01_python_numpy_visuals.ipynb`.
 
-```bash
-cd /Users/tejo/projects/mlearning
-python3 -m jupyter lab
-```
+> **Running on Google Colab?** Upload a notebook, then in the first cell run
+> `!pip install numpy pandas matplotlib scikit-learn torch` and clone the repo
+> (`!git clone https://github.com/tejovardhan-makineni/mlearning.git`) so `utils/` and
+> `data/offline/` are importable. The lessons do not depend on Colab GPUs.
 
 ## Learning Path
+
+Notebooks are numbered in study order. A few lessons use a letter suffix (e.g. `02b`, `29b`) — these are focused companion lessons that slot in right after the notebook they build on, without renumbering the rest of the course.
 
 ### Foundations
 
 1. `01_python_numpy_visuals.ipynb` - Python, NumPy, arrays, shapes, and visual thinking
 2. `02_math_vectors_matrices_probability.ipynb` - vectors, matrices, derivatives, and probability
+   - `02b_statistics_inference_ab_testing.ipynb` - sampling distributions, confidence intervals, p-values, and A/B testing
 3. `03_dataframes_eda_cleaning.ipynb` - pandas, EDA, missing values, outliers, and plots
+   - `03b_problem_framing_and_metrics.ipynb` - framing a problem, choosing a metric, baselines, and target leakage
 
 ### Classical Machine Learning
 
@@ -40,6 +53,7 @@ python3 -m jupyter lab
 10. `10_gradient_boosting.ipynb` - boosting, staged improvement, tabular learning
 11. `11_model_selection_cross_validation_pipelines.ipynb` - CV, grid search, pipelines
 12. `12_feature_engineering_missing_categorical_imbalance.ipynb` - preprocessing, categoricals, imbalance
+    - `12b_fairness_bias_and_ethics.ipynb` - group-wise error, demographic parity vs equalized odds, proxy leakage
 13. `13_clustering_kmeans_hierarchical_dbscan.ipynb` - clustering methods
 14. `14_dimensionality_reduction_pca_tsne.ipynb` - PCA and t-SNE visualization
 15. `15_anomaly_detection.ipynb` - Isolation Forest and One-Class SVM
@@ -61,8 +75,10 @@ python3 -m jupyter lab
 25. `25_tiny_transformer_language_model.ipynb` - next-token prediction with a tiny transformer
 26. `26_llm_foundations_tokenization_scaling.ipynb` - tokenization, sampling, scaling
 27. `27_prompt_engineering_structured_outputs.ipynb` - prompts, few-shot examples, JSON outputs
+    - `27b_reasoning_and_test_time_compute.ipynb` - chain-of-thought, self-consistency, and test-time compute as a scaling axis
 28. `28_embeddings_vector_search_rag.ipynb` - embeddings, vector search, RAG, retrieval eval
 29. `29_llm_evaluation_safety_alignment.ipynb` - evals, prompt injection, safety rubrics
+    - `29b_reinforcement_learning_foundations.ipynb` - MDPs, reward, tabular Q-learning on a gridworld, and the bridge to RLHF
 30. `30_finetuning_peft_rlhf_dpo_concepts.ipynb` - fine-tuning, adapters, RLHF, DPO concepts
 
 ### Agentic AI and Advanced Systems
@@ -78,6 +94,8 @@ python3 -m jupyter lab
 
 ### Current GenAI Zero-to-Hero Deep Dive
 
+This section is a deliberate **second, hands-on pass** over the LLM and agent arc from a 2026 practitioner's angle (pretraining, instruction tuning, safeguards, agents, self-hosting). It intentionally revisits earlier concepts at greater depth and with current-model context — treat it as reinforcement and application, not brand-new theory.
+
 39. `39_current_llm_landscape_open_closed_models.ipynb` - DeepSeek, OpenAI gpt-oss, Kimi, Gemini/Gemma, Hermes, open vs closed models
 40. `40_tiny_llm_pretraining_from_scratch.ipynb` - train a very small local transformer with next-token prediction
 41. `41_instruction_tuning_lora_and_model_improvement.ipynb` - instruction data, fine-tuning choices, LoRA/PEFT
@@ -92,35 +110,22 @@ python3 -m jupyter lab
 50. `50_running_local_llms_offline.ipynb` - train, save, reload, and sample from a tiny local LLM; optional Ollama/llama.cpp/Hugging Face local routes
 51. `51_research_frontiers_and_projects.ipynb` - current research topics, project selection, proposal templates, metrics, and ablations
 
-## Offline Setup
+### Building and Evaluating Agents
 
-Run this once while you have internet:
+52. `52_building_agents_patterns_orchestration.ipynb` - agent patterns from single prompt to orchestrator + workers, and how they evolved
+53. `53_agentic_evaluations_and_benchmarks.ipynb` - agent eval harness, outcome vs trajectory metrics, LLM-as-judge, regression checks
 
-```bash
-cd /Users/tejo/projects/mlearning
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python scripts/prepare_offline_assets.py
-bash scripts/build_wheelhouse.sh
-```
+## Homework
 
-Later, install packages without internet using:
-
-```bash
-python -m pip install --no-index --find-links vendor/wheels -r requirements.txt
-```
-
-For exact installed versions, use `requirements-lock.txt` with the same `--no-index --find-links vendor/wheels` flags.
-
-See `OFFLINE.md` for the full no-internet workflow, Hugging Face offline flags, and optional local LLM model-cache notes.
+Beyond the exercises at the end of every notebook, [`HOMEWORK.md`](HOMEWORK.md) contains graded, module-by-module assignments with clear deliverables and self-check rubrics, plus three larger capstone projects. Keep your answers in a `my_homework/` folder (git-ignored) so you can track your own progress.
 
 ## How To Study
 
 - Run notebooks in order the first time.
 - Start each notebook with the "Math + Visual Intuition" section; it gives the formula, the reason, and a simple visual roadmap before the code starts.
 - Re-run each notebook after changing at least one parameter.
-- Do every exercise in a scratch cell.
-- Keep a notes file with the "Check your understanding" answers.
+- Do every exercise in a scratch cell, then attempt the matching assignment in `HOMEWORK.md`.
+- Keep a notes file with the "Check your understanding" answers, then compare against the reference key in [`ANSWERS.md`](ANSWERS.md).
 - Read the inline code comments as part of the lesson; they explain what key lines do and why they are there.
 - For the advanced notebooks, re-check current model/framework docs before using anything in a real project.
 
@@ -131,16 +136,27 @@ See `OFFLINE.md` for the full no-internet workflow, Hugging Face offline flags, 
 - Code cells are intentionally comment-rich so beginners can follow the purpose of each important line.
 - Every notebook includes a visual roadmap cell near the top so you can connect the math idea to an image before running the full lesson.
 - API-based and heavyweight model deployment examples are intentionally not required.
-- Advanced model landscape and research sections are date-stamped snapshots checked on 2026-06-11. Re-check current model cards before serious use.
+- Advanced model landscape and research sections are date-stamped snapshots. Re-check current model cards before serious use.
 - The project is learning-first, not production infrastructure.
 
 ## Regenerate Notebooks
 
-The notebooks are generated from `scripts/generate_notebooks.py`.
+The notebooks are generated from `scripts/generate_notebooks.py`, which is the single source of truth. Edit the builder functions there (never the `.ipynb` files directly), then run:
 
 ```bash
-cd /Users/tejo/projects/mlearning
-python3 scripts/generate_notebooks.py
+python scripts/generate_notebooks.py
 ```
 
-The generator preserves existing `01_` and `02_` notebooks when regenerating so early learning progress is not overwritten.
+The generator preserves existing `01_` and `02_` notebooks when regenerating so early learning progress is not overwritten. Notebooks are committed without executed outputs; see [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full workflow.
+
+## Offline use
+
+This course is designed to run without an internet connection. See [`OFFLINE.md`](OFFLINE.md) for the full no-internet workflow, a local wheelhouse for package installs, Hugging Face offline flags, and optional local-LLM model-cache notes.
+
+## Contributing
+
+Contributions are welcome — new lessons, clearer explanations, and bug fixes. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) first.
+
+## License
+
+Released under the [MIT License](LICENSE). If you use this curriculum in your own work, a citation is appreciated — see [`CITATION.cff`](CITATION.cff).
