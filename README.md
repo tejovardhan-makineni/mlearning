@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/banner.svg" alt="A-to-Z Machine Learning, LLMs and Agentic AI — a hands-on, offline curriculum" width="100%">
+
 # 🧠 A-to-Z Machine Learning, LLM & Agentic AI
 
 **Learn machine learning from the absolute basics to modern LLMs and agentic AI — one hands-on notebook at a time, fully offline.**
@@ -70,11 +72,30 @@ Then open the `notebooks/` folder and start with **`01_python_numpy_visuals.ipyn
 
 > Notebooks are numbered in study order. A few use a letter suffix (e.g. `02b`, `29b`) — focused companion lessons that slot in right after the notebook they build on, without renumbering the rest of the course.
 
+```mermaid
+flowchart LR
+    A["<b>Foundations</b><br/>NumPy · math · stats · EDA"]:::a --> B["<b>Classical ML</b><br/>regression → boosting · fairness"]:::b
+    B --> C["<b>Deep Learning</b><br/>PyTorch · CNNs · autoencoders"]:::c
+    C --> D["<b>Transformers & LLMs</b><br/>attention · RAG · reasoning · RLHF"]:::d
+    D --> E["<b>Agentic AI</b><br/>tools · ReAct · multi-agent · MLOps"]:::e
+    E --> F["<b>Build & Evaluate Agents</b><br/>orchestration · eval harness"]:::f
+    classDef a fill:#0ea5e9,stroke:#0369a1,color:#fff;
+    classDef b fill:#6366f1,stroke:#4338ca,color:#fff;
+    classDef c fill:#8b5cf6,stroke:#6d28d9,color:#fff;
+    classDef d fill:#a855f7,stroke:#7e22ce,color:#fff;
+    classDef e fill:#d946ef,stroke:#a21caf,color:#fff;
+    classDef f fill:#ec4899,stroke:#be185d,color:#fff;
+```
+
 ---
 
 ## 🗺️ Full learning path
 
-### Foundations
+<sub>Click any track to expand its notebooks.</sub>
+
+<details open>
+<summary><b>Foundations</b> · 5 notebooks</summary>
+<br>
 
 1. `01_python_numpy_visuals.ipynb` - Python, NumPy, arrays, shapes, and visual thinking
 2. `02_math_vectors_matrices_probability.ipynb` - vectors, matrices, derivatives, and probability
@@ -82,7 +103,11 @@ Then open the `notebooks/` folder and start with **`01_python_numpy_visuals.ipyn
 3. `03_dataframes_eda_cleaning.ipynb` - pandas, EDA, missing values, outliers, and plots
    - `03b_problem_framing_and_metrics.ipynb` - framing a problem, choosing a metric, baselines, and target leakage
 
-### Classical Machine Learning
+</details>
+
+<details>
+<summary><b>Classical Machine Learning</b> · 15 notebooks</summary>
+<br>
 
 4. `04_linear_regression_from_scratch.ipynb` - linear regression, loss, gradient descent, scikit-learn
 5. `05_gradient_descent_optimization.ipynb` - learning rates, momentum, and loss surfaces
@@ -100,7 +125,11 @@ Then open the `notebooks/` folder and start with **`01_python_numpy_visuals.ipyn
 16. `16_recommender_systems_matrix_factorization.ipynb` - collaborative filtering and NMF
 17. `17_time_series_forecasting.ipynb` - lag features, chronological splits, forecasting
 
-### Deep Learning
+</details>
+
+<details>
+<summary><b>Deep Learning</b> · 6 notebooks</summary>
+<br>
 
 18. `18_pytorch_neural_networks.ipynb` - tensors, autograd, MLPs
 19. `19_deep_learning_training_tricks.ipynb` - dropout, normalization, validation curves
@@ -109,7 +138,11 @@ Then open the `notebooks/` folder and start with **`01_python_numpy_visuals.ipyn
 22. `22_autoencoders_representation_learning.ipynb` - bottlenecks, reconstruction, representations
 23. `23_generative_ai_vae_gan_diffusion_intuition.ipynb` - VAE/GAN/diffusion intuition
 
-### Transformers and LLMs
+</details>
+
+<details>
+<summary><b>Transformers and LLMs</b> · 9 notebooks</summary>
+<br>
 
 24. `24_transformers_self_attention.ipynb` - queries, keys, values, attention masks
 25. `25_tiny_transformer_language_model.ipynb` - next-token prediction with a tiny transformer
@@ -121,7 +154,11 @@ Then open the `notebooks/` folder and start with **`01_python_numpy_visuals.ipyn
     - `29b_reinforcement_learning_foundations.ipynb` - MDPs, reward, tabular Q-learning on a gridworld, and the bridge to RLHF
 30. `30_finetuning_peft_rlhf_dpo_concepts.ipynb` - fine-tuning, adapters, RLHF, DPO concepts
 
-### Agentic AI and Advanced Systems
+</details>
+
+<details>
+<summary><b>Agentic AI and Advanced Systems</b> · 8 notebooks</summary>
+<br>
 
 31. `31_tool_calling_function_calling.ipynb` - tools, schemas, validation, observations
 32. `32_agentic_workflows_react_memory_guardrails.ipynb` - ReAct, memory, context management, guardrails
@@ -132,7 +169,11 @@ Then open the `notebooks/` folder and start with **`01_python_numpy_visuals.ipyn
 37. `37_mlops_deployment_monitoring_governance.ipynb` - deployment, monitoring, drift, experiment tracking, model cards
 38. `38_capstone_projects_review_roadmap.ipynb` - project roadmap and review checklist
 
-### Current GenAI Zero-to-Hero Deep Dive
+</details>
+
+<details>
+<summary><b>Current GenAI Zero-to-Hero Deep Dive</b> · 13 notebooks</summary>
+<br>
 
 This section is a deliberate **second, hands-on pass** over the LLM and agent arc from a 2026 practitioner's angle (pretraining, instruction tuning, safeguards, agents, self-hosting). It intentionally revisits earlier concepts at greater depth and with current-model context — treat it as reinforcement and application, not brand-new theory.
 
@@ -150,12 +191,18 @@ This section is a deliberate **second, hands-on pass** over the LLM and agent ar
 50. `50_running_local_llms_offline.ipynb` - train, save, reload, and sample from a tiny local LLM; optional Ollama/llama.cpp/Hugging Face local routes
 51. `51_research_frontiers_and_projects.ipynb` - current research topics, project selection, proposal templates, metrics, and ablations
 
-### Building and Evaluating Agents
+</details>
+
+<details>
+<summary><b>Building and Evaluating Agents</b> · 2 notebooks</summary>
+<br>
 
 52. `52_building_agents_patterns_orchestration.ipynb` - agent patterns from single prompt to orchestrator + workers, and how they evolved
 53. `53_agentic_evaluations_and_benchmarks.ipynb` - agent eval harness, outcome vs trajectory metrics, LLM-as-judge, regression checks
 
 ---
+
+</details>
 
 ## 📝 Homework
 
